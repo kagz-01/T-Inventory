@@ -163,7 +163,7 @@ export const authOptions: NextAuthOptions = {
   ],
   session: { strategy: "jwt" },
   pages: {
-    signIn: "/login/team",
+    signIn: "/login",
     error: "/login",
   },
   callbacks: {

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -94,8 +95,12 @@ export default function Sidebar() {
         {/* Logo */}
         <div className="flex h-14 items-center border-b border-border/50 px-4">
           <Link href="/dashboard" className="flex items-center gap-2.5 group">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary transition-all duration-300 group-hover:shadow-md group-hover:shadow-primary/20">
-              <Package className="h-4 w-4 text-primary-foreground" />
+            <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg border border-border bg-background/90 shadow-sm transition-all duration-300 group-hover:shadow-md group-hover:shadow-primary/20">
+              <img
+                src="/logo/logo.png"
+                alt="Touchline logo"
+                className="h-full w-full object-cover"
+              />
             </div>
             <span className="text-sm font-semibold tracking-tight font-display">Touchline</span>
           </Link>

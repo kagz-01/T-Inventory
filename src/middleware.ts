@@ -21,6 +21,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/invites/token") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
+    pathname.startsWith("/logo") ||
+    pathname.startsWith("/icons") ||
     pathname === "/" ||
     pathname === "/manifest.json";
 
@@ -34,9 +36,9 @@ export async function middleware(request: NextRequest) {
     secret: process.env.NEXTAUTH_SECRET,
   });
 
-  // Not authenticated → redirect to team login
+  // Not authenticated → redirect to the modern login entry point
   if (!token) {
-    const loginUrl = new URL("/login/team", request.url);
+    const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
   }
