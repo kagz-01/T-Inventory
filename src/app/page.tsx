@@ -15,6 +15,8 @@ import {
   Shield,
   Crown,
   UserCheck,
+  Play,
+  Sparkles,
 } from "lucide-react";
 
 export default async function LandingPage() {
@@ -407,6 +409,66 @@ export default async function LandingPage() {
                 </div>
               );
             })}
+          </div>
+        </div>
+      </section>
+
+      {/* Live Operations Overview Demo */}
+      <section className="w-full px-6 py-24 sm:py-32 lg:px-10 xl:px-16 bg-gradient-to-b from-background via-primary/5 to-background">
+        <div className="mx-auto max-w-4xl">
+          <div className="text-center mb-12">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-4 py-2 text-xs font-medium text-primary mb-4">
+              <Sparkles className="h-3.5 w-3.5" />
+              Live Dashboard
+            </div>
+            <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              See All Three Dashboards in Action
+            </h2>
+            <p className="mt-4 text-lg text-muted-foreground max-w-2xl mx-auto">
+              Watch how Admin, Manager, and Employee views auto-rotate every 5 seconds.
+              Perfect for office displays or executive monitoring.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-border/50 overflow-hidden bg-muted/20 backdrop-blur-sm hover:border-primary/30 transition-colors">
+            <div className="aspect-video bg-black/40 flex items-center justify-center relative group cursor-pointer">
+              <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+              <div className="relative text-center">
+                <Play className="h-16 w-16 text-primary/40 mx-auto mb-4 group-hover:text-primary/60 transition-colors" />
+                <p className="text-foreground font-semibold mb-2">Live Operations Overview</p>
+                <p className="text-sm text-muted-foreground">Auto-rotating role-based dashboards</p>
+              </div>
+            </div>
+            <div className="p-6 border-t border-border/50 bg-gradient-to-b from-muted/20 to-transparent">
+              <div className="grid grid-cols-3 gap-4">
+                {[
+                  { label: "Admin View", icon: Crown, color: "text-amber-600" },
+                  { label: "Manager View", icon: Users, color: "text-blue-600" },
+                  { label: "Employee View", icon: UserCheck, color: "text-emerald-600" },
+                ].map(({ label, icon: Icon, color }) => (
+                  <div key={label} className="text-center">
+                    <Icon className={`h-5 w-5 ${color} mx-auto mb-2`} />
+                    <p className="text-xs font-medium">{label}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-col sm:flex-row gap-4 justify-center">
+            <Link
+              href="/operations-overview"
+              className="btn-primary h-12 px-8 text-base"
+            >
+              View Live Demo
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/login"
+              className="btn-ghost h-12 px-8 text-base"
+            >
+              Sign In to Your Dashboard
+            </Link>
           </div>
         </div>
       </section>
