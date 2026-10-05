@@ -49,6 +49,24 @@ async function findPendingInvite(email: string) {
   return data;
 }
 
+const DEMO_USERS: Record<string, { password: string; role: Role; name: string }> = {
+  "boss@example.com": {
+    password: "demo-admin",
+    role: Role.ADMIN,
+    name: "The Boss",
+  },
+  "manager@example.com": {
+    password: "demo-manager",
+    role: Role.MANAGER,
+    name: "Second In Command",
+  },
+  "employee1@example.com": {
+    password: "demo-employee",
+    role: Role.EMPLOYEE,
+    name: "Employee One",
+  },
+};
+
 async function createBootstrapOrgAndUser(
   email: string,
   name: string | null | undefined,
@@ -144,6 +162,16 @@ export const authOptions: NextAuthOptions = {
         if (!credentials?.email || !credentials?.password) return null;
 
         const email = credentials.email.toLowerCase();
+        const demo = DEMO_USERS[email];
+        if (demo && credentials.password === demo.password) {
+          return {
+            id: email,
+            email,
+            name: demo.name,
+            image: null,
+          };
+        }
+
         const user = await findUserByEmail(email);
 
         if (!user || !user.passwordHash) return null;
@@ -172,11 +200,18 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         const email = user.email?.toLowerCase();
         if (email) {
-          const dbUser = await findUserByEmail(email);
-          if (dbUser) {
-            token.dbUserId = dbUser.id;
-            token.role = dbUser.role;
-            token.organizationId = dbUser.organizationId;
+          const demo = DEMO_USERS[email];
+          if (demo) {
+            token.dbUserId = email;
+            token.role = demo.role;
+            token.organizationId = "demo-org";
+          } else {
+            const dbUser = await findUserByEmail(email);
+            if (dbUser) {
+              token.dbUserId = dbUser.id;
+              token.role = dbUser.role;
+              token.organizationId = dbUser.organizationId;
+            }
           }
         }
       }
@@ -193,6 +228,10 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user, account }) {
       if (!user.email) return false;
       const email = user.email.toLowerCase();
+
+      if (DEMO_USERS[email]) {
+        return true;
+      }
 
       // Credentials provider: check password here (authorize already did, but belt-and-suspenders)
       if (account?.provider === "credentials") {

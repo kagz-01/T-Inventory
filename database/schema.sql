@@ -255,6 +255,115 @@ CREATE TABLE IF NOT EXISTS projects (
 CREATE INDEX IF NOT EXISTS idx_projects_org ON projects(organizationId);
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- CLIENT REFERENCE LIBRARY
+-- Production foundation for repeat customers, sample work, and project history.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS client_companies (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL,
+  name TEXT NOT NULL,
+  contactName TEXT,
+  phone TEXT,
+  email TEXT,
+  location TEXT,
+  industry TEXT,
+  website TEXT,
+  notes TEXT,
+  isRepeatCustomer boolean NOT NULL DEFAULT false,
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  updatedAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT client_companies_org_fk FOREIGN KEY (organizationId) REFERENCES organizations(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_client_companies_org ON client_companies(organizationId);
+CREATE INDEX IF NOT EXISTS idx_client_companies_name ON client_companies(name);
+
+CREATE TABLE IF NOT EXISTS client_contacts (
+  id TEXT PRIMARY KEY,
+  companyId TEXT NOT NULL,
+  organizationId TEXT NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT,
+  phone TEXT,
+  email TEXT,
+  notes TEXT,
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  updatedAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT client_contacts_company_fk FOREIGN KEY (companyId) REFERENCES client_companies(id) ON DELETE CASCADE,
+  CONSTRAINT client_contacts_org_fk FOREIGN KEY (organizationId) REFERENCES organizations(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_client_contacts_company ON client_contacts(companyId);
+
+CREATE TABLE IF NOT EXISTS client_projects (
+  id TEXT PRIMARY KEY,
+  companyId TEXT NOT NULL,
+  organizationId TEXT NOT NULL,
+  title TEXT NOT NULL,
+  projectType TEXT NOT NULL DEFAULT 'WORK',
+  location TEXT,
+  description TEXT,
+  summary TEXT,
+  status TEXT NOT NULL DEFAULT 'COMPLETED',
+  workCompletedAt timestamptz,
+  referenceEnabled boolean NOT NULL DEFAULT true,
+  valueNumeric double precision,
+  currency TEXT NOT NULL DEFAULT 'KES',
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  updatedAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT client_projects_company_fk FOREIGN KEY (companyId) REFERENCES client_companies(id) ON DELETE CASCADE,
+  CONSTRAINT client_projects_org_fk FOREIGN KEY (organizationId) REFERENCES organizations(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_client_projects_company ON client_projects(companyId);
+CREATE INDEX IF NOT EXISTS idx_client_projects_org ON client_projects(organizationId);
+CREATE INDEX IF NOT EXISTS idx_client_projects_date ON client_projects(workCompletedAt DESC);
+
+CREATE TABLE IF NOT EXISTS client_project_photos (
+  id TEXT PRIMARY KEY,
+  projectId TEXT NOT NULL,
+  organizationId TEXT NOT NULL,
+  url TEXT NOT NULL,
+  caption TEXT,
+  kind TEXT NOT NULL DEFAULT 'SAMPLE',
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT client_project_photos_project_fk FOREIGN KEY (projectId) REFERENCES client_projects(id) ON DELETE CASCADE,
+  CONSTRAINT client_project_photos_org_fk FOREIGN KEY (organizationId) REFERENCES organizations(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_client_project_photos_project ON client_project_photos(projectId);
+
+CREATE TABLE IF NOT EXISTS client_notes (
+  id TEXT PRIMARY KEY,
+  companyId TEXT NOT NULL,
+  organizationId TEXT NOT NULL,
+  authorId TEXT,
+  body TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'GENERAL',
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  updatedAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT client_notes_company_fk FOREIGN KEY (companyId) REFERENCES client_companies(id) ON DELETE CASCADE,
+  CONSTRAINT client_notes_org_fk FOREIGN KEY (organizationId) REFERENCES organizations(id) ON DELETE CASCADE,
+  CONSTRAINT client_notes_author_fk FOREIGN KEY (authorId) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_client_notes_company ON client_notes(companyId, createdAt DESC);
+
+CREATE TABLE IF NOT EXISTS client_follow_ups (
+  id TEXT PRIMARY KEY,
+  companyId TEXT NOT NULL,
+  organizationId TEXT NOT NULL,
+  title TEXT NOT NULL,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN',
+  dueAt timestamptz,
+  createdById TEXT,
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  updatedAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT client_follow_ups_company_fk FOREIGN KEY (companyId) REFERENCES client_companies(id) ON DELETE CASCADE,
+  CONSTRAINT client_follow_ups_org_fk FOREIGN KEY (organizationId) REFERENCES organizations(id) ON DELETE CASCADE,
+  CONSTRAINT client_follow_ups_creator_fk FOREIGN KEY (createdById) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_client_follow_ups_company ON client_follow_ups(companyId, dueAt);
+CREATE INDEX IF NOT EXISTS idx_client_follow_ups_status ON client_follow_ups(status, dueAt);
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- SOURCING TASKS
 -- ─────────────────────────────────────────────────────────────────────────────
 

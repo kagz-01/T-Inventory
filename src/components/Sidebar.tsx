@@ -23,6 +23,7 @@ import {
   Crown,
   Shield,
   UserCheck,
+  Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["ADMIN", "MANAGER", "EMPLOYEE"] },
   { href: "/orders", label: "Orders", icon: ClipboardList, roles: ["ADMIN", "MANAGER"] },
   { href: "/production", label: "Production", icon: Hammer, roles: ["ADMIN", "MANAGER"] },
+  { href: "/clients", label: "Reference Library", icon: Building2, roles: ["ADMIN", "MANAGER"] },
   { href: "/tasks", label: "Tasks", icon: ListTodo, roles: ["ADMIN", "MANAGER", "EMPLOYEE"] },
   { href: "/materials", label: "Materials", icon: Package, roles: ["ADMIN", "MANAGER", "EMPLOYEE"] },
   { href: "/suppliers", label: "Suppliers", icon: Truck, roles: ["ADMIN", "MANAGER", "EMPLOYEE"] },
@@ -43,6 +45,7 @@ const navItems = [
 const mobileTabs = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard, roles: ["ADMIN", "MANAGER", "EMPLOYEE"] },
   { href: "/orders", label: "Orders", icon: ClipboardList, roles: ["ADMIN", "MANAGER"] },
+  { href: "/clients", label: "Reference", icon: Building2, roles: ["ADMIN", "MANAGER"] },
   { href: "/tasks", label: "Tasks", icon: ListTodo, roles: ["ADMIN", "MANAGER", "EMPLOYEE"] },
   { href: "/materials", label: "Stock", icon: Package, roles: ["ADMIN", "MANAGER", "EMPLOYEE"] },
   { href: "/suppliers", label: "Suppliers", icon: Truck, roles: ["ADMIN", "MANAGER", "EMPLOYEE"] },
@@ -84,6 +87,9 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const role = (session?.user as any)?.role || "EMPLOYEE";
+  const isDemoUser = ["boss@example.com", "manager@example.com", "employee1@example.com"].includes(
+    session?.user?.email ?? ""
+  );
   if (!session?.user) return null;
 
   const RoleIcon = roleIcons[role] || UserCheck;
@@ -168,11 +174,22 @@ export default function Sidebar() {
               variant="ghost"
               size="icon"
               className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={() => signOut()}
+              onClick={() => signOut({ callbackUrl: "/login" })}
             >
               <LogOut className="h-4 w-4" />
             </Button>
           </div>
+
+          {isDemoUser && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-3 w-full justify-center text-xs"
+              onClick={() => signOut({ callbackUrl: "/login" })}
+            >
+              Switch preview role
+            </Button>
+          )}
         </div>
       </aside>
 

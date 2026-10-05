@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Package, ShoppingCart, DollarSign, Hammer, Users, LayoutDashboard, TrendingUp } from "lucide-react";
+import { Package, ShoppingCart, DollarSign, Hammer, Users, LayoutDashboard, TrendingUp, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const reports = [
   { href: "/reports", label: "Overview", icon: LayoutDashboard },
+  { href: "/reports/clients", label: "Clients", icon: Building2 },
   { href: "/reports/inventory", label: "Inventory", icon: Package },
   { href: "/reports/purchases", label: "Purchases", icon: ShoppingCart },
   { href: "/reports/sales", label: "Sales", icon: DollarSign },

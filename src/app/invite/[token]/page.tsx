@@ -76,7 +76,7 @@ export default function InviteLandingPage() {
               <h1 className="text-xl font-semibold mb-1">Already accepted</h1>
               <p className="text-sm text-muted-foreground mb-6">This invite has already been used. Just sign in below.</p>
               <div className="space-y-3">
-                <Button onClick={() => signIn("google", { callbackUrl: "/dashboard" })} className="w-full">
+                <Button onClick={() => signIn("google", { callbackUrl: `${window.location.origin}/dashboard` })} className="w-full">
                   Continue with Google
                 </Button>
                 <div className="relative">
@@ -98,7 +98,7 @@ export default function InviteLandingPage() {
               </p>
               <p className="text-xs text-muted-foreground mb-6">{invite.email}</p>
               <div className="space-y-3">
-                <Button onClick={() => signIn("google", { callbackUrl: "/dashboard" })} className="w-full">
+                <Button onClick={() => signIn("google", { callbackUrl: `${window.location.origin}/dashboard` })} className="w-full">
                   Accept with Google
                 </Button>
                 <div className="relative">

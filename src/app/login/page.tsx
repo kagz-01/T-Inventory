@@ -2,14 +2,30 @@
 
 import Image from "next/image";
 import { signIn } from "next-auth/react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowRight, Building2, CheckCircle2, KeyRound, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 function LoginCard() {
   const params = useSearchParams();
+  const router = useRouter();
   const denied = params.get("error") === "AccessDenied";
+
+  async function handleDemoLogin(email: string, password: string) {
+    const result = await signIn("credentials", {
+      email,
+      password,
+      redirect: false,
+    });
+
+    if (result?.ok) {
+      router.push("/dashboard");
+      return;
+    }
+
+    router.push("/login?error=AccessDenied");
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -98,7 +114,7 @@ function LoginCard() {
 
               <div className="space-y-4">
                 <button
-                  onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
+                  onClick={() => signIn("google", { callbackUrl: `${window.location.origin}/dashboard` })}
                   className="flex w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background px-4 py-3.5 text-sm font-medium shadow-sm transition-all duration-300 hover:bg-accent hover:border-border hover:shadow-md active:scale-[0.99]"
                 >
                   <svg className="h-5 w-5" viewBox="0 0 24 24">
@@ -118,6 +134,29 @@ function LoginCard() {
                   Sign in with email & password
                   <ArrowRight className="h-4 w-4" />
                 </Link>
+              </div>
+
+              <div className="mt-5 rounded-2xl border border-border/70 bg-muted/30 p-4">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+                  Demo preview
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {[
+                    { email: "boss@example.com", password: "demo-admin", label: "Admin" },
+                    { email: "manager@example.com", password: "demo-manager", label: "Manager" },
+                    { email: "employee1@example.com", password: "demo-employee", label: "Employee" },
+                  ].map((demo) => (
+                    <button
+                      key={demo.email}
+                      type="button"
+                      onClick={() => handleDemoLogin(demo.email, demo.password)}
+                      className="rounded-xl border border-border/70 bg-background/80 px-3 py-2 text-left text-sm font-medium text-foreground transition hover:border-primary/40 hover:bg-primary/5"
+                    >
+                      <div className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{demo.label}</div>
+                      <div className="mt-1 text-xs text-muted-foreground">{demo.email}</div>
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="mt-6 rounded-lg border border-blue-500/20 bg-blue-50/5 dark:bg-blue-950/10 p-3.5">

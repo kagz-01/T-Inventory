@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { signIn } from "next-auth/react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AlertCircle, ArrowLeft, CheckCircle2, Lock, Mail, Users, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import Link from "next/link";
 
 function TeamLoginCard() {
   const params = useSearchParams();
+  const router = useRouter();
   const denied = params.get("error") === "AccessDenied";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,18 +22,19 @@ function TeamLoginCard() {
     e.preventDefault();
     setLoading(true);
     setError("");
-    const res = await signIn("credentials", {
+    const result = await signIn("credentials", {
       email,
       password,
-      callbackUrl: "/dashboard",
       redirect: false,
     });
     setLoading(false);
-    if (res?.error) {
-      setError("Invalid email or password");
-    } else if (res?.url) {
-      window.location.href = res.url;
+
+    if (result?.ok) {
+      router.push("/dashboard");
+      return;
     }
+
+    setError("Invalid email or password");
   }
 
   return (

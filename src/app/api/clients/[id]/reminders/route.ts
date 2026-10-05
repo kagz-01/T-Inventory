@@ -1,0 +1,62 @@
+import { NextResponse } from "next/server";
+import { buildReminderPlan } from "@/lib/clientLifecycle";
+import { requireOrgUser } from "@/lib/permissions";
+import { supabaseAdmin } from "@/lib/supabase";
+
+export async function GET(
+  _req: Request,
+  { params }: { params: { id: string } }
+) {
+  const user = await requireOrgUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { data: company } = await supabaseAdmin
+    .from("client_companies")
+    .select("id, name, isRepeatCustomer")
+    .eq("id", params.id)
+    .eq("organizationId", user.organizationId)
+    .maybeSingle();
+
+  if (!company) {
+    return NextResponse.json({ error: "Client not found" }, { status: 404 });
+  }
+
+  const { data: projects } = await supabaseAdmin
+    .from("client_projects")
+    .select("id, title, referenceEnabled, workCompletedAt")
+    .eq("companyId", params.id)
+    .eq("organizationId", user.organizationId)
+    .order("workCompletedAt", { ascending: false });
+
+  const { data: followUps } = await supabaseAdmin
+    .from("client_follow_ups")
+    .select("status")
+    .eq("companyId", params.id)
+    .eq("organizationId", user.organizationId);
+
+  const referenceProjects = (projects ?? []).filter((project) => Boolean(project.referenceEnabled)).length;
+  const openFollowUps = (followUps ?? []).filter((entry) => {
+    const status = (entry.status ?? "").toUpperCase();
+    return !["DONE", "COMPLETED", "CLOSED"].includes(status);
+  }).length;
+
+  const lastProject = projects?.[0];
+  const relationshipStage = company.isRepeatCustomer || referenceProjects >= 2 || (projects?.length ?? 0) >= 2
+    ? "REPEAT"
+    : (projects?.length ?? 0) >= 1
+      ? "ACTIVE"
+      : "LEAD";
+
+  const plan = buildReminderPlan({
+    companyName: company.name,
+    relationshipStage,
+    daysSinceLastProject: lastProject?.workCompletedAt
+      ? Math.max(0, Math.floor((Date.now() - new Date(lastProject.workCompletedAt).getTime()) / 86400000))
+      : 9999,
+    openFollowUps,
+    referenceProjects,
+    lastProjectTitle: lastProject?.title ?? null,
+  });
+
+  return NextResponse.json({ plan, company, referenceProjects, openFollowUps });
+}
