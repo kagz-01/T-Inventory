@@ -1,4 +1,5 @@
 export type RelationshipStage = "LEAD" | "ACTIVE" | "REPEAT" | "VIP" | "INACTIVE";
+export type ReminderPriority = "HIGH" | "MEDIUM" | "LOW";
 
 export type LifecycleInput = {
   projectCount: number;
@@ -52,7 +53,7 @@ export function buildPortfolioRecommendation(input: {
   lastProjectTitle?: string | null;
 }) {
   const stage = deriveRelationshipStage(input);
-  const priority = stage === "VIP" || stage === "REPEAT" ? "HIGH" : stage === "ACTIVE" ? "MEDIUM" : "LOW";
+  const priority: ReminderPriority = stage === "VIP" || stage === "REPEAT" ? "HIGH" : stage === "ACTIVE" ? "MEDIUM" : "LOW";
 
   const proofPoints = [
     `${input.projectCount} project record${input.projectCount === 1 ? "" : "s"} on file`,
@@ -92,7 +93,7 @@ export function buildClientPortfolioPack(input: {
   highlightProjects?: string[] | null;
 }) {
   const stage = deriveRelationshipStage(input);
-  const priority = stage === "VIP" || stage === "REPEAT" ? "HIGH" : stage === "ACTIVE" ? "MEDIUM" : "LOW";
+  const priority: ReminderPriority = stage === "VIP" || stage === "REPEAT" ? "HIGH" : stage === "ACTIVE" ? "MEDIUM" : "LOW";
 
   const keyProofPoints = [
     `${input.projectCount} project record${input.projectCount === 1 ? "" : "s"} completed`,
@@ -134,7 +135,7 @@ export function buildReminderPlan(input: {
   referenceProjects: number;
   lastProjectTitle?: string | null;
 }) {
-  const priority = input.relationshipStage === "VIP" || input.relationshipStage === "REPEAT" || input.openFollowUps > 0
+  const priority: ReminderPriority = input.relationshipStage === "VIP" || input.relationshipStage === "REPEAT" || input.openFollowUps > 0
     ? "HIGH"
     : input.daysSinceLastProject > 90
       ? "MEDIUM"
@@ -164,4 +165,38 @@ export function buildReminderPlan(input: {
     message,
     actions,
   };
+}
+
+export function buildReminderQueue(input: Array<{
+  companyName?: string | null;
+  relationshipStage: RelationshipStage;
+  daysSinceLastProject: number;
+  openFollowUps: number;
+  referenceProjects: number;
+  lastProjectTitle?: string | null;
+  dueAt?: string | null;
+}>) {
+  return input
+    .map((item) => {
+      const plan = buildReminderPlan(item);
+      const priority: ReminderPriority = item.relationshipStage === "VIP" || item.relationshipStage === "REPEAT" || item.openFollowUps > 0
+        ? "HIGH"
+        : item.daysSinceLastProject > 90
+          ? "MEDIUM"
+          : "LOW";
+
+      return {
+        companyName: item.companyName ?? "Client",
+        title: `${item.companyName ?? "Client"} reminder: ${item.lastProjectTitle ?? "project follow-up"}`,
+        priority,
+        dueAt: item.dueAt ?? new Date(Date.now() + 1000 * 60 * 60 * 24 * 14).toISOString(),
+        relationshipStage: item.relationshipStage,
+        actions: plan.actions,
+        summary: plan.message,
+      };
+    })
+    .sort((a, b) => {
+      const order: Record<ReminderPriority, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+      return order[a.priority] - order[b.priority];
+    });
 }

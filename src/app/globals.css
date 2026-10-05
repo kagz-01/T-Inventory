@@ -128,7 +128,15 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
     font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: "SFMono-Regular", "Consolas", "Liberation Mono", "Menlo", monospace;
   }
 }
 
