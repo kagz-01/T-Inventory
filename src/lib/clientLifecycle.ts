@@ -200,3 +200,36 @@ export function buildReminderQueue(input: Array<{
       return order[a.priority] - order[b.priority];
     });
 }
+
+export function buildSalesOpportunityScore(input: {
+  companyName?: string | null;
+  relationshipStage: RelationshipStage;
+  projectCount: number;
+  referenceProjects: number;
+  openFollowUps: number;
+  daysSinceLastProject: number;
+  score?: number;
+}) {
+  const baseScore = typeof input.score === "number" ? input.score : 50;
+  const relationshipLift = input.relationshipStage === "VIP" ? 20 : input.relationshipStage === "REPEAT" ? 15 : input.relationshipStage === "ACTIVE" ? 8 : 3;
+  const projectLift = Math.min(input.projectCount * 6, 18);
+  const referenceLift = Math.min(input.referenceProjects * 10, 20);
+  const followUpPenalty = Math.min(input.openFollowUps * 4, 10);
+  const recencyLift = input.daysSinceLastProject <= 90 ? 10 : input.daysSinceLastProject <= 180 ? 5 : 0;
+  const total = Math.max(0, Math.min(100, baseScore + relationshipLift + projectLift + referenceLift - followUpPenalty + recencyLift));
+
+  const bestChannel = total >= 80 ? "direct email + call" : total >= 60 ? "warm call with portfolio brief" : "friendly check-in message";
+  const reason = [
+    input.companyName ? `${input.companyName}` : "This client",
+    `has a ${input.relationshipStage.toLowerCase()} relationship`,
+    `with ${input.projectCount} project record${input.projectCount === 1 ? "" : "s"}`,
+    `and ${input.referenceProjects} reference-ready sample${input.referenceProjects === 1 ? "" : "s"}.`,
+    "This makes them a strong sales opportunity for a follow-up proposal.",
+  ].join(" ");
+
+  return {
+    score: Math.round(total),
+    bestChannel,
+    reason,
+  };
+}
