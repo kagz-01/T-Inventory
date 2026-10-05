@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildClientPortfolioPack, buildPortfolioRecommendation } from "@/lib/clientLifecycle";
+import { buildClientPortfolioPack, buildPortfolioExport, buildPortfolioRecommendation } from "@/lib/clientLifecycle";
 import { requireOrgUser } from "@/lib/permissions";
 import { supabaseAdmin } from "@/lib/supabase";
 
@@ -66,6 +66,22 @@ export async function GET(
     highlightProjects: (projects ?? []).slice(0, 3).map((project) => project.title),
   });
 
+  const exportBrief = buildPortfolioExport({
+    companyName: company.name,
+    industry: company.industry,
+    projectCount: projects?.length ?? 0,
+    referenceProjects,
+    openFollowUps,
+    daysSinceLastProject: projects?.[0]?.workCompletedAt
+      ? Math.max(0, Math.floor((Date.now() - new Date(projects[0].workCompletedAt).getTime()) / 86400000))
+      : 9999,
+    lastProjectTitle: projects?.[0]?.title ?? null,
+    notes: ["Strong working relationship", "Prompt communication during project delivery"],
+    highlightProjects: (projects ?? []).slice(0, 3).map((project) => project.title),
+    keyProofPoints: pack.keyProofPoints,
+    recommendedMessage: pack.recommendedMessage,
+  });
+
   return NextResponse.json({
     company,
     projectCount: projects?.length ?? 0,
@@ -73,5 +89,6 @@ export async function GET(
     openFollowUps,
     recommendation: summary,
     portfolioPack: pack,
+    exportBrief,
   });
 }

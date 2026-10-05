@@ -127,6 +127,60 @@ export function buildClientPortfolioPack(input: {
   };
 }
 
+export function buildPortfolioExport(input: {
+  companyName?: string | null;
+  industry?: string | null;
+  projectCount: number;
+  referenceProjects: number;
+  openFollowUps: number;
+  daysSinceLastProject: number;
+  lastProjectTitle?: string | null;
+  notes?: string[] | null;
+  highlightProjects?: string[] | null;
+  keyProofPoints?: string[] | null;
+  recommendedMessage?: string | null;
+}) {
+  const pack = buildClientPortfolioPack(input);
+  const summary = [
+    `${input.companyName ?? "This client"} has a ${deriveRelationshipStage(input).toLowerCase()} relationship`,
+    `with ${input.projectCount} total project record${input.projectCount === 1 ? "" : "s"}`,
+    `and ${input.referenceProjects} reference-ready sample${input.referenceProjects === 1 ? "" : "s"}.`,
+  ].join(" ");
+
+  const title = input.companyName ? `${input.companyName} portfolio brief` : "Client portfolio brief";
+
+  return {
+    title,
+    generatedAt: new Date().toISOString(),
+    relationshipStage: deriveRelationshipStage(input),
+    priority: pack.priority,
+    summary,
+    sections: [
+      {
+        heading: "Overview",
+        body: pack.summary,
+      },
+      {
+        heading: "Key proof points",
+        items: (input.keyProofPoints?.length ? input.keyProofPoints : pack.keyProofPoints).slice(0, 5),
+      },
+      {
+        heading: "Sample work",
+        items: (input.highlightProjects?.length ? input.highlightProjects : pack.highlightProjects).slice(0, 4),
+      },
+      {
+        heading: "Recommended outreach",
+        body: input.recommendedMessage ?? pack.recommendedMessage,
+      },
+    ],
+    signature: [
+      "Prepared for sales and follow-up conversation",
+      `Priority: ${pack.priority}`,
+      `Relationship stage: ${deriveRelationshipStage(input)}`,
+    ].join(" • "),
+  };
+}
+
 export function buildReminderPlan(input: {
   companyName?: string | null;
   relationshipStage: RelationshipStage;
