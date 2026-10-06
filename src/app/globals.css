@@ -513,3 +513,67 @@
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Printing
+   Invoices, receipts and job records are printed and filed on paper, so the
+   printed output has to hold up independently of the dark theme and glass
+   surfaces. Everything in the app chrome is removed and the sheet is forced to
+   plain white with black text.
+   --------------------------------------------------------------------------- */
+
+.printable-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .printable-sheet,
+  .printable-sheet * {
+    visibility: visible;
+  }
+
+  .printable-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  /* Keep table rows from splitting across a page break. */
+  .printable-sheet tr,
+  .printable-sheet section {
+    break-inside: avoid;
+  }
+
+  /* Print backgrounds for the accent badge and total rules. */
+  .printable-sheet * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

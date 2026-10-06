@@ -5,6 +5,7 @@ import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import Reveal from "@/components/Reveal";
 import ProductionSteps from "@/components/ProductionSteps";
+import JobCard from "@/components/JobCard";
 import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
@@ -304,6 +305,8 @@ export default async function ProductionJobDetailPage({
       </Reveal>
 
       <ProductionSteps jobId={job.id} />
+
+      <JobCard jobId={job.id} />
     </div>
   );
 }

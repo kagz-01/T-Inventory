@@ -103,7 +103,7 @@ export async function POST(
     .eq("id", params.id);
 
   if (movement) {
-    logActivity({
+    await logActivity({
       organizationId: user.organizationId,
       actorId: user.id,
       eventType: `STOCK_${type}`,

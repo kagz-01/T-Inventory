@@ -143,6 +143,9 @@ export const productionJobSchema = z.object({
   actualHours: z.number().min(0).optional(),
   startDate: z.string().optional(),
   dueDate: z.string().optional(),
+  // What was agreed with the customer. This is the revenue side of the margin,
+  // so it is part of the job's commercial record, not just its description.
+  quotedAmount: z.number().min(0).optional(),
   notes: z.string().optional(),
 });
 
