@@ -1,9 +1,48 @@
 -- =============================================================================
--- Touchline Inventory — Database Schema
--- Safe to run on shared Supabase (uses IF NOT EXISTS, no DROP statements)
--- Run this in the Supabase SQL Editor.
--- Safe to re-run.
+-- Touchline Inventory — Database Schema (canonical, current state)
+--
+-- This file defines the COMPLETE current shape of the database. It already
+-- includes everything in database/migrations/*.sql — do not run both for a
+-- fresh install.
+--
+--   Fresh database  ->  run this file. That is all you need.
+--   Existing database -> run database/migrations/*.sql INSTEAD. This file will
+--                         refuse to run against an older schema (see the guard
+--                         below), because CREATE TABLE IF NOT EXISTS silently
+--                         succeeds without adding columns to a table that
+--                         already exists — the statement would appear to
+--                         succeed while leaving the database half-upgraded.
+--
+-- Safe to run on shared Supabase (IF NOT EXISTS throughout, no DROP).
+-- Run in the Supabase SQL Editor. Safe to re-run on a current database.
 -- =============================================================================
+
+-- Refuse to run against a database created before migrations existed. Without
+-- this, running this file on an older database looks like it worked.
+DO $$
+DECLARE
+  has_old_materials boolean;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'materials'
+  ) THEN
+    SELECT NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'materials'
+        -- Unquoted identifiers are folded to lower case by Postgres, so this
+        -- comparison must be case-insensitive or the guard fires against a
+        -- perfectly current database.
+        AND lower(column_name) = 'costperunit'
+    ) INTO has_old_materials;
+
+    IF has_old_materials THEN
+      RAISE EXCEPTION
+        'This schema.sql is for FRESH databases only. Your database has the older materials table (no costPerUnit column) — run the files in database/migrations/ in order instead.';
+    END IF;
+  END IF;
+END $$;
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -58,6 +97,11 @@ CREATE TABLE IF NOT EXISTS organizations (
   contactEmail TEXT,
   contactPhone TEXT,
   currency TEXT NOT NULL DEFAULT 'KES',
+  -- A Kenyan tax invoice must carry the supplier's KRA PIN to be valid.
+  taxPin TEXT,
+  legalName TEXT,
+  addressLine TEXT,
+  vatRegistered boolean NOT NULL DEFAULT false,
   plan TEXT NOT NULL DEFAULT 'FREE',
   createdAt timestamptz NOT NULL DEFAULT now(),
   updatedAt timestamptz NOT NULL DEFAULT now()
@@ -171,6 +215,27 @@ CREATE TABLE IF NOT EXISTS materials (
   description TEXT,
   stockOnHand double precision NOT NULL DEFAULT 0,
   reorderThreshold double precision NOT NULL DEFAULT 0,
+
+  -- Costing. costPerUnit is entered manually because prices are dynamic and
+  -- come from different suppliers; material_costs keeps the dated history.
+  costPerUnit double precision,
+  currency text NOT NULL DEFAULT 'KES',
+
+  -- Replenishment. reorderThreshold alone is a guess; with a measured burn
+  -- rate and a known lead time the reorder point becomes arithmetic.
+  leadTimeDays double precision NOT NULL DEFAULT 0,
+  safetyStock double precision NOT NULL DEFAULT 0,
+  averageDailyUsage double precision NOT NULL DEFAULT 0,
+  minOrderQuantity double precision NOT NULL DEFAULT 0,
+  preferredVendorId text,
+
+  -- Sheet / roll goods. Signage material is cut from blanks, so the blank size
+  -- is what makes an offcut measurable and costable.
+  trackRemnants boolean NOT NULL DEFAULT false,
+  sheetWidthMm double precision,
+  sheetLengthMm double precision,
+  thicknessMm double precision,
+
   createdAt timestamptz NOT NULL DEFAULT now(),
   updatedAt timestamptz NOT NULL DEFAULT now(),
   organizationId TEXT NOT NULL,
@@ -179,13 +244,6 @@ CREATE TABLE IF NOT EXISTS materials (
 CREATE INDEX IF NOT EXISTS idx_materials_category ON materials(category);
 CREATE INDEX IF NOT EXISTS idx_materials_org ON materials(organizationId);
 
--- ── Expanded materials columns (Phase 1) ───────────────────────────────────
-
-DO $$ BEGIN
-    ALTER TABLE materials ADD COLUMN IF NOT EXISTS costPerUnit double precision;
-    ALTER TABLE materials ADD COLUMN IF NOT EXISTS supplierId text REFERENCES vendors(id);
-EXCEPTION WHEN duplicate_column THEN null;
-END$$;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- MATERIAL PHOTOS
@@ -220,6 +278,30 @@ CREATE TABLE IF NOT EXISTS vendors (
   CONSTRAINT vendors_org_fk FOREIGN KEY (organizationId) REFERENCES organizations(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_vendors_org ON vendors(organizationId);
+
+-- Cost history, so valuation never depends on the current vendor quote.
+CREATE TABLE IF NOT EXISTS material_costs (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  materialId TEXT NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+  vendorId TEXT REFERENCES vendors(id) ON DELETE SET NULL,
+  unitCost double precision NOT NULL,
+  currency text NOT NULL DEFAULT 'KES',
+  effectiveFrom timestamptz NOT NULL DEFAULT now(),
+  recordedBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  note TEXT,
+  createdAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_material_costs_material ON material_costs(organizationId, materialId, effectiveFrom DESC);
+
+-- ── Expanded materials columns (Phase 1) ───────────────────────────────────
+
+DO $$ BEGIN
+    ALTER TABLE materials ADD COLUMN IF NOT EXISTS costPerUnit double precision;
+    ALTER TABLE materials ADD COLUMN IF NOT EXISTS supplierId text REFERENCES vendors(id);
+EXCEPTION WHEN duplicate_column THEN null;
+END$$;
+
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- VENDOR-MATERIAL PRICING
@@ -469,19 +551,6 @@ CREATE INDEX IF NOT EXISTS idx_distribution_task ON distribution_records(taskId)
 CREATE INDEX IF NOT EXISTS idx_distribution_org ON distribution_records(organizationId);
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- ALTER EXISTING LEADS TABLE (add organization_id for inventory platform)
--- ─────────────────────────────────────────────────────────────────────────────
-
-DO $$ BEGIN
-    ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS organization_id TEXT;
-    ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS converted_task_id TEXT;
-    ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS converted_at timestamptz;
-EXCEPTION WHEN duplicate_column THEN null;
-END$$;
-
-CREATE INDEX IF NOT EXISTS idx_leads_organization ON public.leads(organization_id);
-
--- ─────────────────────────────────────────────────────────────────────────────
 -- SEED DEFAULT ORGANIZATION
 -- ─────────────────────────────────────────────────────────────────────────────
 
@@ -505,6 +574,11 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   materialId TEXT NOT NULL REFERENCES materials(id),
   type stock_movement_type NOT NULL,
   quantity double precision NOT NULL,
+  -- Frozen at the moment of the movement, so a later price change cannot
+  -- restate the cost of stock already issued.
+  unitCost double precision,
+  locationId text,
+  destinationLocationId text,
   referenceType TEXT,
   referenceId TEXT,
   notes TEXT,
@@ -514,14 +588,37 @@ CREATE TABLE IF NOT EXISTS stock_movements (
 CREATE INDEX IF NOT EXISTS idx_stock_movements_org ON stock_movements(organizationId, createdAt DESC);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_material ON stock_movements(materialId);
 
--- ── Link tasks to orders ────────────────────────────────────────────────────
 
-DO $$ BEGIN
-    ALTER TABLE sourcing_tasks ADD COLUMN IF NOT EXISTS customerOrderId TEXT REFERENCES customer_orders(id);
-EXCEPTION WHEN duplicate_column THEN null;
-END$$;
+-- ─────────────────────────────────────────────────────────────────────────────
+-- LEADS
+-- Site enquiries that have not yet become an order. The app had /api/leads and
+-- a /leads screen, but no table for it — the feature could never have worked.
+-- camelCase throughout, matching the rest of the schema.
+-- ─────────────────────────────────────────────────────────────────────────────
 
-CREATE INDEX IF NOT EXISTS idx_sourcing_tasks_order ON sourcing_tasks(customerOrderId);
+CREATE TABLE IF NOT EXISTS leads (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL,
+  fullName TEXT NOT NULL,
+  email TEXT,
+  phone TEXT,
+  -- Which arm of the business the enquiry came in through.
+  brand TEXT,
+  service TEXT,
+  location TEXT,
+  message TEXT,
+  preferredDate date,
+  -- new | contacted | converted | closed
+  status TEXT NOT NULL DEFAULT 'new',
+  -- Set when the lead is converted into a sourcing task; the lead is kept so
+  -- the original enquiry details stay attached to the work it became.
+  convertedTaskId TEXT REFERENCES sourcing_tasks(id) ON DELETE SET NULL,
+  convertedAt timestamptz,
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  updatedAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_leads_org_created ON leads(organizationId, createdAt DESC);
+CREATE INDEX IF NOT EXISTS idx_leads_status ON leads(organizationId, status);
 
 -- =============================================================================
 -- PHASE 2 — Customer Orders + Production Jobs
@@ -547,7 +644,12 @@ CREATE TABLE IF NOT EXISTS customer_orders (
   organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   orderNumber SERIAL,
   customerName TEXT NOT NULL,
+  -- The single customer record this order belongs to. customerName stays as the
+  -- typed fallback so older rows keep working, but a customer's full history is
+  -- only reachable through this link.
+  customerId text REFERENCES client_companies(id) ON DELETE SET NULL,
   customerContact TEXT,
+  locationAddress TEXT,
   description TEXT NOT NULL,
   orderType order_type NOT NULL DEFAULT 'SIGNAGE',
   status order_status NOT NULL DEFAULT 'ENQUIRY',
@@ -562,6 +664,17 @@ CREATE TABLE IF NOT EXISTS customer_orders (
 );
 CREATE INDEX IF NOT EXISTS idx_customer_orders_org ON customer_orders(organizationId, createdAt DESC);
 CREATE INDEX IF NOT EXISTS idx_customer_orders_status ON customer_orders(status);
+
+-- ── Link tasks to orders ────────────────────────────────────────────────────
+
+DO $$ BEGIN
+    ALTER TABLE sourcing_tasks ADD COLUMN IF NOT EXISTS customerOrderId TEXT REFERENCES customer_orders(id);
+EXCEPTION WHEN duplicate_column THEN null;
+END$$;
+
+CREATE INDEX IF NOT EXISTS idx_sourcing_tasks_order ON sourcing_tasks(customerOrderId);
+CREATE INDEX IF NOT EXISTS idx_customer_orders_customer ON customer_orders(organizationId, customerId);
+CREATE INDEX IF NOT EXISTS idx_customer_orders_name ON customer_orders(organizationId, lower(customerName));
 
 CREATE TABLE IF NOT EXISTS customer_order_items (
   id TEXT PRIMARY KEY,
@@ -586,6 +699,22 @@ CREATE TABLE IF NOT EXISTS production_jobs (
   dueDate date,
   completedAt timestamptz,
   notes TEXT,
+
+  -- Cost freeze. Populated when the job is closed; reports read these rather
+  -- than re-deriving from live rows, so a closed job stays closed.
+  quotedAmount double precision,
+  costedAt timestamptz,
+  costedBy TEXT,
+  totalMaterialCost double precision,
+  totalLabourCost double precision,
+  totalSubcontractCost double precision,
+  totalChargesCost double precision,
+  totalJobCost double precision,
+  grossMarginAmount double precision,
+  grossMarginPct double precision,
+  -- Share of material that ended up on the job rather than in the remnant bin.
+  materialYieldPct double precision,
+
   createdById TEXT NOT NULL REFERENCES users(id),
   createdAt timestamptz NOT NULL DEFAULT now(),
   updatedAt timestamptz NOT NULL DEFAULT now()
@@ -599,6 +728,14 @@ CREATE TABLE IF NOT EXISTS production_materials (
   productionJobId TEXT NOT NULL REFERENCES production_jobs(id) ON DELETE CASCADE,
   materialId TEXT NOT NULL REFERENCES materials(id),
   quantityUsed double precision NOT NULL,
+  -- Cost snapshotted at issue time. Without it a job's margin would be
+  -- recalculated from today's supplier quote forever.
+  unitCost double precision,
+  description TEXT,
+  -- Evidence: photo of the physical sheet or blank that went into the job.
+  photoUrl TEXT,
+  -- The offcut this consumption produced, if any was returned to stock.
+  remnantId TEXT,
   issuedBy TEXT REFERENCES users(id),
   issuedAt timestamptz NOT NULL DEFAULT now()
 );
@@ -708,5 +845,373 @@ CREATE INDEX IF NOT EXISTS idx_activity_org_date ON activity_events(organization
 CREATE INDEX IF NOT EXISTS idx_activity_entity ON activity_events(entityType, entityId);
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- Done. Full schema with all phases (1-4).
+-- STOCK LOCATIONS
+-- A signage team holds stock in more than one place — fab shop, install van,
+-- WIP rack. A single org-wide number cannot represent stock nobody at the shop
+-- can reach. materials.stockOnHand stays the org-wide total for the existing
+-- reports; material_location_stock is the breakdown.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+DO $$ BEGIN
+  CREATE TYPE stock_location_kind AS ENUM ('SHOP','VAN','OFFSITE','WIP','SUPPLIER');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS stock_locations (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind stock_location_kind NOT NULL DEFAULT 'SHOP',
+  notes TEXT,
+  active boolean NOT NULL DEFAULT true,
+  createdAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_stock_locations_org ON stock_locations(organizationId, active);
+
+CREATE TABLE IF NOT EXISTS material_location_stock (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  locationId TEXT NOT NULL REFERENCES stock_locations(id) ON DELETE CASCADE,
+  materialId TEXT NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+  quantity double precision NOT NULL DEFAULT 0,
+  updatedAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT material_location_stock_unique UNIQUE (locationId, materialId)
+);
+CREATE INDEX IF NOT EXISTS idx_mls_material ON material_location_stock(organizationId, materialId);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- REMNANTS (offcuts)
+-- Material is bought as sheets and consumed as parts. Issuing a job used to
+-- decrement a whole sheet, overstating every job's cost, with nowhere to record
+-- the usable remainder. An offcut is our own stock, not waste — it is returned
+-- with its real dimensions and a pro-rated share of the sheet's cost.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+DO $$ BEGIN
+  CREATE TYPE remnant_status AS ENUM ('AVAILABLE','RESERVED','CONSUMED','SCRAPPED');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS material_remnants (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  materialId TEXT NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+  locationId TEXT REFERENCES stock_locations(id) ON DELETE SET NULL,
+  sourceJobId TEXT REFERENCES production_jobs(id) ON DELETE SET NULL,
+  sourceMovementId TEXT,
+  widthMm double precision NOT NULL,
+  lengthMm double precision NOT NULL,
+  areaMm2 double precision NOT NULL DEFAULT 0,
+  status remnant_status NOT NULL DEFAULT 'AVAILABLE',
+  -- Pro-rated from the parent sheet by area, so a remnant is worth something
+  -- on the balance sheet instead of being written off.
+  allocatedCost double precision NOT NULL DEFAULT 0,
+  parentAreaMm2 double precision,
+  notes TEXT,
+  createdBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  consumedAt timestamptz,
+  scrapReason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_remnants_available ON material_remnants(organizationId, materialId, status);
+CREATE INDEX IF NOT EXISTS idx_remnants_location ON material_remnants(locationId, status);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- JOB COSTING
+-- Material is not the cost of a signage job — cutting, welding, printing and
+-- installing is. Every money column below is a snapshot, never a live reference,
+-- so a closed job cannot restate itself when a price is edited.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS labour_rates (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  -- Null userId means this is the default for the role.
+  userId TEXT REFERENCES users(id) ON DELETE CASCADE,
+  role text,
+  hourlyRate double precision NOT NULL,
+  currency text NOT NULL DEFAULT 'KES',
+  effectiveFrom timestamptz NOT NULL DEFAULT now(),
+  effectiveTo timestamptz,
+  note TEXT,
+  createdBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  createdAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_labour_rates_lookup ON labour_rates(organizationId, userId, effectiveFrom DESC);
+
+CREATE TABLE IF NOT EXISTS job_sessions (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  productionJobId TEXT NOT NULL REFERENCES production_jobs(id) ON DELETE CASCADE,
+  sessionDate date NOT NULL,
+  locationAddress TEXT,
+  notes TEXT,
+  -- REMOTE = at the customer's site, WORKSHOP = in the fab shop.
+  setting text NOT NULL DEFAULT 'WORKSHOP',
+  completedAt timestamptz,
+  createdBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  createdAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_job_sessions_job ON job_sessions(productionJobId, sessionDate);
+CREATE INDEX IF NOT EXISTS idx_job_sessions_org_date ON job_sessions(organizationId, sessionDate DESC);
+
+CREATE TABLE IF NOT EXISTS job_labour (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  productionJobId TEXT NOT NULL REFERENCES production_jobs(id) ON DELETE CASCADE,
+  userId TEXT REFERENCES users(id) ON DELETE SET NULL,
+  jobSessionId TEXT REFERENCES job_sessions(id) ON DELETE SET NULL,
+  -- The day the work happened, which is what the record is audited against.
+  workedOn date NOT NULL,
+  hours double precision NOT NULL,
+  -- Snapshotted so a later pay rise cannot rewrite history.
+  hourlyRate double precision NOT NULL,
+  description TEXT,
+  createdBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  createdAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_job_labour_job ON job_labour(productionJobId, workedOn);
+CREATE INDEX IF NOT EXISTS idx_job_labour_user ON job_labour(organizationId, userId, workedOn);
+
+CREATE TABLE IF NOT EXISTS job_subcontract (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  productionJobId TEXT NOT NULL REFERENCES production_jobs(id) ON DELETE CASCADE,
+  vendorId TEXT REFERENCES vendors(id) ON DELETE SET NULL,
+  description TEXT NOT NULL,
+  amount double precision NOT NULL DEFAULT 0,
+  currency text NOT NULL DEFAULT 'KES',
+  status text NOT NULL DEFAULT 'QUOTED',
+  invoiceRef TEXT,
+  completedOn date,
+  createdBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  createdAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_job_subcontract_job ON job_subcontract(productionJobId);
+
+-- Free-text charges that are neither material nor labour. treatment decides
+-- which side of the ledger they land on.
+CREATE TABLE IF NOT EXISTS job_charges (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  productionJobId TEXT NOT NULL REFERENCES production_jobs(id) ON DELETE CASCADE,
+  description TEXT NOT NULL,
+  amount double precision NOT NULL DEFAULT 0,
+  -- BILLED = charged to customer, ABSORBED = our cost, INTERNAL = neither.
+  treatment text NOT NULL DEFAULT 'BILLED',
+  sortOrder int NOT NULL DEFAULT 0,
+  createdAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_job_charges_job ON job_charges(productionJobId);
+
+-- customerFacing=false is the internal book record, which carries cost and
+-- margin. true is the invoice, which must never carry them.
+CREATE TABLE IF NOT EXISTS job_documents (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  productionJobId TEXT NOT NULL REFERENCES production_jobs(id) ON DELETE CASCADE,
+  documentNumber TEXT NOT NULL,
+  customerFacing boolean NOT NULL DEFAULT true,
+  -- Full frozen rendering, so a re-print reproduces the original exactly
+  -- rather than recomputing from rows that may since have changed.
+  snapshot jsonb NOT NULL,
+  totalAmount double precision NOT NULL DEFAULT 0,
+  issuedTo TEXT,
+  issuedBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  issuedAt timestamptz NOT NULL DEFAULT now(),
+  voidedAt timestamptz
+);
+CREATE INDEX IF NOT EXISTS idx_job_documents_job ON job_documents(productionJobId, issuedAt DESC);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- STOCKTAKE
+-- stockOnHand is a mutable counter and stock_movements an append-only log, but
+-- nothing compared them. Real counts drift from the book number — mis-picks,
+-- unrecorded offcuts, damage — and with no reconciliation the drift is invisible
+-- until the books are wrong.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+DO $$ BEGIN
+  CREATE TYPE stocktake_status AS ENUM ('DRAFT','IN_PROGRESS','COMPLETED','CANCELLED');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE stocktake_line_status AS ENUM ('PENDING','COUNTED','RECONCILED','SKIPPED');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS stocktake_sessions (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  locationId TEXT REFERENCES stock_locations(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  status stocktake_status NOT NULL DEFAULT 'DRAFT',
+  scope TEXT NOT NULL DEFAULT 'CATEGORY',
+  scopeValue TEXT,
+  startedAt timestamptz NOT NULL DEFAULT now(),
+  completedAt timestamptz,
+  startedBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  completedBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  notes TEXT,
+  createdAt timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_stocktake_sessions_org ON stocktake_sessions(organizationId, status, startedAt DESC);
+
+CREATE TABLE IF NOT EXISTS stocktake_lines (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  sessionId TEXT NOT NULL REFERENCES stocktake_sessions(id) ON DELETE CASCADE,
+  materialId TEXT NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+  -- Frozen when the count sheet was generated, so later movements cannot
+  -- quietly change what "expected" means.
+  expectedQty double precision NOT NULL DEFAULT 0,
+  countedQty double precision,
+  variance double precision,
+  status stocktake_line_status NOT NULL DEFAULT 'PENDING',
+  countedBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  countedAt timestamptz,
+  note TEXT,
+  adjustmentMovementId TEXT,
+  CONSTRAINT stocktake_lines_unique UNIQUE (sessionId, materialId)
+);
+CREATE INDEX IF NOT EXISTS idx_stocktake_lines_session ON stocktake_lines(sessionId, status);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- DOCUMENTS (quotes, invoices, receipts, supplier bills)
+-- Internal bookkeeping only — no customer portal. direction says whose paper it
+-- is: INBOUND is money coming in, OUTBOUND is money going out.
+-- ─────────────────────────────────────────────────────────────────────────────
+
+DO $$ BEGIN
+  CREATE TYPE document_direction AS ENUM ('INBOUND','OUTBOUND');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE document_type AS ENUM (
+    'QUOTE','INVOICE','RECEIPT','CREDIT_NOTE','PURCHASE_ORDER','SUPPLIER_INVOICE','VOUCHER'
+  );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  direction document_direction NOT NULL,
+  docType document_type NOT NULL,
+  documentNumber TEXT NOT NULL,
+  documentDate date NOT NULL,
+  subtotal double precision NOT NULL DEFAULT 0,
+  taxRate double precision NOT NULL DEFAULT 0,
+  taxAmount double precision NOT NULL DEFAULT 0,
+  totalAmount double precision NOT NULL DEFAULT 0,
+  amountPaid double precision NOT NULL DEFAULT 0,
+  currency text NOT NULL DEFAULT 'KES',
+  paymentMethod TEXT,
+  referenceNumber TEXT,
+  clientCompanyId TEXT REFERENCES client_companies(id) ON DELETE SET NULL,
+  vendorId TEXT REFERENCES vendors(id) ON DELETE SET NULL,
+  productionJobId TEXT REFERENCES production_jobs(id) ON DELETE SET NULL,
+  purchaseOrderId TEXT REFERENCES purchase_orders(id) ON DELETE SET NULL,
+  -- Scanned paper, photo of a receipt, or a generated PDF.
+  fileUrl TEXT,
+  fileName TEXT,
+  notes TEXT,
+  voidedAt timestamptz,
+  createdBy TEXT REFERENCES users(id) ON DELETE SET NULL,
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT documents_number_unique UNIQUE (organizationId, docType, documentNumber)
+);
+CREATE INDEX IF NOT EXISTS idx_documents_org_date ON documents(organizationId, documentDate DESC);
+CREATE INDEX IF NOT EXISTS idx_documents_customer ON documents(organizationId, clientCompanyId, documentDate DESC);
+CREATE INDEX IF NOT EXISTS idx_documents_job ON documents(productionJobId);
+
+-- Which receipt paid which invoice. Without this, one lump-sum payment against
+-- several jobs leaves every job looking unpaid.
+CREATE TABLE IF NOT EXISTS payment_allocations (
+  id TEXT PRIMARY KEY,
+  organizationId TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  receiptDocumentId TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  invoiceDocumentId TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  amount double precision NOT NULL,
+  createdAt timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT payment_allocations_unique UNIQUE (receiptDocumentId, invoiceDocumentId)
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SEED DATA
+-- ─────────────────────────────────────────────────────────────────────────────
+
+-- A default shop per organization, so location-aware queries have something to
+-- read on day one.
+INSERT INTO stock_locations (id, organizationId, name, kind)
+SELECT 'loc-' || o.id || '-shop', o.id, 'Main Shop', 'SHOP'
+FROM organizations o
+WHERE NOT EXISTS (
+  SELECT 1 FROM stock_locations l WHERE l.organizationId = o.id
+);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- REPORTING VIEWS
+-- ─────────────────────────────────────────────────────────────────────────────
+
+-- Monthly margin trend for the profit charts.
+CREATE OR REPLACE VIEW job_profit_trend AS
+SELECT
+  j.organizationId,
+  date_trunc('month', j.costedAt)::date AS period,
+  COUNT(*)::int AS jobsClosed,
+  SUM(COALESCE(j.quotedAmount, 0)) AS revenue,
+  SUM(COALESCE(j.totalMaterialCost, 0)) AS materialCost,
+  SUM(COALESCE(j.totalLabourCost, 0)) AS labourCost,
+  SUM(COALESCE(j.totalSubcontractCost, 0)) AS subcontractCost,
+  SUM(COALESCE(j.totalJobCost, 0)) AS totalCost,
+  SUM(COALESCE(j.grossMarginAmount, 0)) AS grossMargin,
+  CASE WHEN SUM(COALESCE(j.quotedAmount, 0)) > 0
+       THEN ROUND((SUM(COALESCE(j.grossMarginAmount, 0))
+                   / SUM(COALESCE(j.quotedAmount, 0)) * 100)::numeric, 1)
+       ELSE 0 END AS marginPct
+FROM production_jobs j
+WHERE j.costedAt IS NOT NULL
+GROUP BY j.organizationId, date_trunc('month', j.costedAt)::date;
+
+-- Which items keep going missing, and how far the book number can be trusted.
+CREATE OR REPLACE VIEW stocktake_variance_summary AS
+SELECT
+  l.organizationId,
+  l.materialId,
+  m.name AS materialName,
+  m.category,
+  COUNT(*)::int AS timesCounted,
+  COUNT(*) FILTER (WHERE l.variance IS DISTINCT FROM 0)::int AS timesVarianced,
+  SUM(COALESCE(l.variance, 0)) AS netVariance,
+  AVG(ABS(COALESCE(l.variance, 0))) AS avgAbsoluteVariance
+FROM stocktake_lines l
+JOIN stocktake_sessions s ON s.id = l.sessionId AND s.status = 'COMPLETED'
+JOIN materials m ON m.id = l.materialId
+GROUP BY l.organizationId, l.materialId, m.name, m.category;
+
+-- What each customer still owes.
+CREATE OR REPLACE VIEW customer_balances AS
+SELECT
+  d.organizationId,
+  d.clientCompanyId,
+  c.name AS customerName,
+  SUM(CASE WHEN d.direction = 'INBOUND' AND d.docType IN ('INVOICE','CREDIT_NOTE')
+           THEN d.totalAmount ELSE 0 END) AS invoiced,
+  SUM(CASE WHEN d.direction = 'INBOUND' AND d.docType = 'RECEIPT'
+           THEN d.totalAmount ELSE 0 END) AS received,
+  SUM(CASE WHEN d.direction = 'INBOUND' AND d.docType IN ('INVOICE','CREDIT_NOTE')
+           THEN d.totalAmount ELSE 0 END)
+  - SUM(CASE WHEN d.direction = 'INBOUND' AND d.docType = 'RECEIPT'
+             THEN d.totalAmount ELSE 0 END) AS balanceDue
+FROM documents d
+JOIN client_companies c ON c.id = d.clientCompanyId
+WHERE d.clientCompanyId IS NOT NULL AND d.voidedAt IS NULL
+GROUP BY d.organizationId, d.clientCompanyId, c.name;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Done. Canonical schema: fresh installs only.
+-- To upgrade an existing database, run database/migrations/*.sql in order.
 -- ─────────────────────────────────────────────────────────────────────────────
