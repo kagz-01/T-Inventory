@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireCommercialUser } from "@/lib/permissions";
 import { customerOrderSchema } from "@/lib/validation";
 import { logActivity } from "@/lib/activity";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { data: order } = await supabaseAdmin
     .from("customer_orders")
@@ -42,8 +43,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { data: existing } = await supabaseAdmin
     .from("customer_orders")
@@ -70,7 +72,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   if (order) {
     const event = parsed.data.status ? "ORDER_STATUS_CHANGED" : "ORDER_UPDATED";
-    logActivity({
+    await logActivity({
       organizationId: user.organizationId,
       actorId: user.id,
       eventType: event,
@@ -84,8 +86,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { data: existing } = await supabaseAdmin
     .from("customer_orders")

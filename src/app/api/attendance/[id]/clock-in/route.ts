@@ -3,10 +3,15 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { requireOrgUser } from "@/lib/permissions";
 import { randomUUID } from "crypto";
 import { logActivity } from "@/lib/activity";
+import { resolveAttendanceTarget } from "@/lib/attendance";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const user = await requireOrgUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const target = await resolveAttendanceTarget(params.id);
+  if (!target.ok) return target.response;
+  const targetUserId = target.userId;
 
   const today = new Date().toISOString().split("T")[0];
 
@@ -14,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     .from("attendance")
     .select("*")
     .eq("organizationId", user.organizationId)
-    .eq("userId", params.id)
+    .eq("userId", targetUserId)
     .eq("date", today)
     .maybeSingle();
 
@@ -32,7 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       .select("*, user:users(id, name, image)")
       .maybeSingle();
     if (record) {
-      logActivity({ organizationId: user.organizationId, actorId: user.id, eventType: "CLOCKED_IN", entityType: "attendance", entityId: record.id });
+      await logActivity({ organizationId: user.organizationId, actorId: user.id, eventType: "CLOCKED_IN", entityType: "attendance", entityId: record.id });
     }
     return NextResponse.json(record);
   }
@@ -42,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     .insert({
       id: randomUUID(),
       organizationId: user.organizationId,
-      userId: params.id,
+      userId: targetUserId,
       date: today,
       clockIn: now,
       status: "PRESENT",
@@ -51,7 +56,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     .maybeSingle();
 
   if (record) {
-    logActivity({ organizationId: user.organizationId, actorId: user.id, eventType: "CLOCKED_IN", entityType: "attendance", entityId: record.id });
+    await logActivity({ organizationId: user.organizationId, actorId: user.id, eventType: "CLOCKED_IN", entityType: "attendance", entityId: record.id });
   }
 
   return NextResponse.json(record, { status: 201 });

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireCommercialUser } from "@/lib/permissions";
 import { customerOrderItemSchema } from "@/lib/validation";
 import { randomUUID } from "crypto";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { data: items } = await supabaseAdmin
     .from("customer_order_items")
@@ -17,8 +18,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { data: existing } = await supabaseAdmin
     .from("customer_orders")

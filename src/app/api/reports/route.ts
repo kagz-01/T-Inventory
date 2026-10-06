@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireCommercialUser } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { searchParams } = new URL(req.url);
   const type = searchParams.get("type"); // inventory | purchases | sales | production | employees
@@ -143,20 +144,69 @@ export async function GET(req: NextRequest) {
     }
 
     case "profit": {
-      const [{ data: orders }, { data: pos }, { data: materials }] = await Promise.all([
-        supabaseAdmin.from("customer_orders").select("*").eq("organizationId", orgId),
-        supabaseAdmin.from("purchase_orders").select("*").eq("organizationId", orgId),
-        supabaseAdmin.from("materials").select("*").eq("organizationId", orgId),
+      // Cost here is cost of goods sold: material actually consumed to deliver
+      // work. It previously added total stock on hand (a balance-sheet figure)
+      // to purchase orders (a flow) and compared the sum against revenue, which
+      // meant holding more inventory made the business look less profitable and
+      // double-counted anything already bought through a PO.
+      const from = searchParams.get("from");
+      const to = searchParams.get("to");
+
+      let orderQuery = supabaseAdmin
+        .from("customer_orders")
+        .select("*")
+        .eq("organizationId", orgId);
+      if (from) orderQuery = orderQuery.gte("createdAt", from);
+      if (to) orderQuery = orderQuery.lte("createdAt", to);
+
+      let poQuery = supabaseAdmin
+        .from("purchase_orders")
+        .select("*")
+        .eq("organizationId", orgId);
+      if (from) poQuery = poQuery.gte("createdAt", from);
+      if (to) poQuery = poQuery.lte("createdAt", to);
+
+      const [{ data: orders }, { data: pos }, { data: issued }] = await Promise.all([
+        orderQuery,
+        poQuery,
+        supabaseAdmin
+          .from("production_materials")
+          .select("quantityUsed, unitCost, productionJob:production_jobs(id, status, organizationId)")
+          .eq("organizationId", orgId),
       ]);
 
       const orderList = orders ?? [];
       const poList = pos ?? [];
-      const materialList = materials ?? [];
 
       const totalRevenue = orderList.reduce((sum, o) => sum + (o.quotedAmount || 0), 0);
+
+      // PostgREST returns an embedded relation as an object or an array
+      // depending on the relationship; normalise before use.
+      const cogsList = (issued ?? [])
+        .map((row) => {
+          const job = Array.isArray(row.productionJob)
+            ? row.productionJob[0]
+            : row.productionJob;
+          return { quantityUsed: row.quantityUsed, unitCost: row.unitCost, job };
+        })
+        .filter((row) => row.job && row.job.status !== "CANCELLED");
+
+      // unitCost is snapshotted at issue time (migration 001). Rows issued
+      // before that existed have no snapshot, so they are counted separately
+      // rather than silently valued at zero.
+      const costedRows = cogsList.filter((r) => typeof r.unitCost === "number");
+      const uncostedRows = cogsList.filter((r) => typeof r.unitCost !== "number");
+
+      const totalMaterialCost = costedRows.reduce(
+        (sum, r) => sum + r.quantityUsed * (r.unitCost as number),
+        0
+      );
+
+      // Reported, not deducted: purchasing spend is capitalised into stock, so
+      // adding it here alongside COGS would double-count.
       const totalPOCost = poList.reduce((sum, po) => sum + (po.totalEstimate || 0), 0);
-      const totalMaterialCost = materialList.reduce((sum, m) => sum + (m.stockOnHand * (m.costPerUnit || 0)), 0);
-      const totalCost = totalPOCost + totalMaterialCost;
+
+      const totalCost = totalMaterialCost;
       const grossProfit = totalRevenue - totalCost;
       const margin = totalRevenue > 0 ? Math.round((grossProfit / totalRevenue) * 100) : 0;
 
@@ -169,6 +219,9 @@ export async function GET(req: NextRequest) {
         margin,
         ordersCount: orderList.length,
         poCount: poList.length,
+        // Issues that predate cost snapshotting — profit on these is understated.
+        uncostedIssues: uncostedRows.length,
+        issuedQuantity: cogsList.reduce((sum, r) => sum + (r.quantityUsed || 0), 0),
       });
     }
 

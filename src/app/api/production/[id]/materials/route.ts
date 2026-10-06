@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireCommercialUser } from "@/lib/permissions";
 import { productionMaterialSchema } from "@/lib/validation";
 import { randomUUID } from "crypto";
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { data: job } = await supabaseAdmin
     .from("production_jobs")
@@ -28,8 +29,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { data: job } = await supabaseAdmin
     .from("production_jobs")
@@ -64,6 +66,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     );
   }
 
+  // Freeze the cost at issue time. Costing this job later from today's supplier
+  // quote would silently rewrite its margin every time a vendor changes price.
+  const unitCost = typeof material.costPerUnit === "number" ? material.costPerUnit : null;
+
   const { data: prodMaterial } = await supabaseAdmin
     .from("production_materials")
     .insert({
@@ -71,6 +77,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       productionJobId: params.id,
       materialId: parsed.data.materialId,
       quantityUsed: parsed.data.quantityUsed,
+      unitCost,
       issuedBy: user.id,
     })
     .select("*, material:materials(id, name, unit), issuedByUser:users(id, name)")
@@ -82,19 +89,32 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     materialId: parsed.data.materialId,
     type: "ISSUED",
     quantity: parsed.data.quantityUsed,
+    unitCost,
     referenceType: "PRODUCTION_JOB",
     referenceId: params.id,
     notes: "Issued to job",
     actorId: user.id,
   });
 
-  await supabaseAdmin
+  // Conditional update rather than read-modify-write: the row only changes if
+  // stockOnHand is still what we read. Two operators issuing the last sheet at
+  // once would otherwise both succeed and drive stock negative.
+  const { data: updated, error: updateError } = await supabaseAdmin
     .from("materials")
     .update({
       stockOnHand: material.stockOnHand - parsed.data.quantityUsed,
       updatedAt: new Date().toISOString(),
     })
-    .eq("id", parsed.data.materialId);
+    .eq("id", parsed.data.materialId)
+    .eq("stockOnHand", material.stockOnHand)
+    .select("id");
+
+  if (updateError || !updated || updated.length === 0) {
+    return NextResponse.json(
+      { error: "Stock changed while issuing. Reload and try again." },
+      { status: 409 }
+    );
+  }
 
   return NextResponse.json(prodMaterial, { status: 201 });
 }

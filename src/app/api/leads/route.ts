@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || undefined; // new | contacted | converted | closed
 
-  let query = supabaseAdmin.from('leads').select('*').eq('organization_id', user.organizationId).order('created_at', { ascending: false });
+  let query = supabaseAdmin.from('leads').select('*').eq('organizationId', user.organizationId).order('createdAt', { ascending: false });
   if (status) query = query.eq('status', status);
   const { data: leads } = await query;
   return NextResponse.json(leads ?? []);

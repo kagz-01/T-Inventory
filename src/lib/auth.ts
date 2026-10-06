@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { supabaseAdmin } from "@/lib/supabase";
 import { Role } from "@/types/dbEnums";
 import { logOrgEvent } from "@/lib/orgAudit";
+import { DEMO_USER_EMAILS } from "@/lib/demo";
 
 // ----------------------------------------------------------------------------
 // Access model: invite-only, no self-serve signup.
@@ -49,6 +50,13 @@ async function findPendingInvite(email: string) {
   return data;
 }
 
+// Demo sign-in bypasses the users table entirely and grants a real role, so it
+// must never be reachable on a deployed instance. Opt-in only, and never in
+// production unless explicitly forced.
+export const DEMO_AUTH_ENABLED =
+  process.env.ENABLE_DEMO_AUTH === "true" &&
+  (process.env.NODE_ENV !== "production" || process.env.FORCE_DEMO_AUTH === "true");
+
 const DEMO_USERS: Record<string, { password: string; role: Role; name: string }> = {
   "boss@example.com": {
     password: "demo-admin",
@@ -66,6 +74,7 @@ const DEMO_USERS: Record<string, { password: string; role: Role; name: string }>
     name: "Employee One",
   },
 };
+
 
 async function createBootstrapOrgAndUser(
   email: string,
@@ -162,14 +171,16 @@ export const authOptions: NextAuthOptions = {
         if (!credentials?.email || !credentials?.password) return null;
 
         const email = credentials.email.toLowerCase();
-        const demo = DEMO_USERS[email];
-        if (demo && credentials.password === demo.password) {
-          return {
-            id: email,
-            email,
-            name: demo.name,
-            image: null,
-          };
+        if (DEMO_AUTH_ENABLED) {
+          const demo = DEMO_USERS[email];
+          if (demo && credentials.password === demo.password) {
+            return {
+              id: email,
+              email,
+              name: demo.name,
+              image: null,
+            };
+          }
         }
 
         const user = await findUserByEmail(email);

@@ -26,6 +26,7 @@ import {
   Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isDemoEmail } from "@/lib/demo";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 
@@ -87,9 +88,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
   const role = (session?.user as any)?.role || "EMPLOYEE";
-  const isDemoUser = ["boss@example.com", "manager@example.com", "employee1@example.com"].includes(
-    session?.user?.email ?? ""
-  );
+  const isDemoUser = isDemoEmail(session?.user?.email);
   if (!session?.user) return null;
 
   const RoleIcon = roleIcons[role] || UserCheck;

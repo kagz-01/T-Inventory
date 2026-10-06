@@ -21,6 +21,8 @@ type ProfitData = {
   margin: number;
   ordersCount: number;
   poCount: number;
+  uncostedIssues: number;
+  issuedQuantity: number;
 };
 
 function formatCurrency(amount: number) {
@@ -93,7 +95,7 @@ export default function ProfitReportPage() {
             <span className="text-xs font-medium text-muted-foreground">Total Cost</span>
           </div>
           <p className="text-2xl font-bold font-mono">{formatCurrency(data.totalCost)}</p>
-          <p className="text-xs text-muted-foreground mt-1.5">POs + material value</p>
+          <p className="text-xs text-muted-foreground mt-1.5">Material consumed (COGS)</p>
         </div>
 
         <div className="card-glass rounded-2xl p-6">
@@ -121,38 +123,31 @@ export default function ProfitReportPage() {
             <span className="text-xs font-medium text-muted-foreground">Material Value</span>
           </div>
           <p className="text-2xl font-bold font-mono">{formatCurrency(data.totalMaterialCost)}</p>
-          <p className="text-xs text-muted-foreground mt-1.5">Current stock on hand</p>
+          <p className="text-xs text-muted-foreground mt-1.5">Consumed on delivered work</p>
         </div>
       </div>
 
-      {/* Cost Breakdown */}
+      {data.uncostedIssues > 0 && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
+          <p className="text-sm text-amber-700 dark:text-amber-300">
+            {data.uncostedIssues} material issue{data.uncostedIssues === 1 ? "" : "s"} predates cost
+            snapshotting and is counted as zero cost. Profit on those jobs is overstated. Re-cost
+            them from{" "}
+            <span className="font-mono">material_costs</span> or the relevant PO.
+          </p>
+        </div>
+      )}
+
+      {/* Purchasing spend is shown separately: it capitalises into stock, so
+          including it alongside COGS would double-count. */}
       <div className="card-glass rounded-2xl p-6">
-        <h2 className="text-sm font-semibold font-display mb-4">Cost Breakdown</h2>
-        <div className="space-y-4">
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-sm text-muted-foreground">Purchase Orders</span>
-              <span className="text-sm font-mono font-medium">{formatCurrency(data.totalPOCost)}</span>
-            </div>
-            <div className="h-2 rounded-full bg-muted/50 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-blue-500 transition-all"
-                style={{ width: `${data.totalCost > 0 ? Math.round((data.totalPOCost / data.totalCost) * 100) : 0}%` }}
-              />
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-sm text-muted-foreground">Material Inventory Value</span>
-              <span className="text-sm font-mono font-medium">{formatCurrency(data.totalMaterialCost)}</span>
-            </div>
-            <div className="h-2 rounded-full bg-muted/50 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-amber-500 transition-all"
-                style={{ width: `${data.totalCost > 0 ? Math.round((data.totalMaterialCost / data.totalCost) * 100) : 0}%` }}
-              />
-            </div>
-          </div>
+        <h2 className="text-sm font-semibold font-display mb-1">Purchasing</h2>
+        <p className="text-xs text-muted-foreground mb-4">
+          Spend committed to purchase orders. Not deducted from profit — it becomes stock.
+        </p>
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-muted-foreground">Purchase Orders</span>
+          <span className="text-sm font-mono font-medium">{formatCurrency(data.totalPOCost)}</span>
         </div>
       </div>
 

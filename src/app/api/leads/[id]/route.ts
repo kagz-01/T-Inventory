@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   const { data: existing } = await supabaseAdmin.from('leads').select('*').eq('id', params.id).maybeSingle();
-  if (!existing || existing.organization_id !== user.organizationId) {
+  if (!existing || existing.organizationId !== user.organizationId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

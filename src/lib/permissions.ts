@@ -1,5 +1,6 @@
 import { Role } from "@/types/dbEnums";
 import { getServerSession } from "next-auth";
+import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 
 export type CurrentUser = {
@@ -58,4 +59,48 @@ export function canInviteRole(inviterRole: Role | string, targetRole: Role | str
 
 export function isAdmin(role: Role | string) {
   return role === Role.ADMIN;
+}
+
+// Attendance is per-person data. A user may always act on their own record;
+// Managers and Admins may act on anyone's. Anything else is a 403 — routes
+// must resolve the target and confirm it belongs to the caller's org before
+// writing, otherwise an arbitrary userId in the body reaches the insert.
+export function canManageAttendanceFor(
+  user: Pick<CurrentUser, "id" | "role">,
+  targetUserId: string
+) {
+  if (user.id === targetUserId) return true;
+  return user.role === Role.ADMIN || user.role === Role.MANAGER;
+}
+
+export function canViewAllAttendance(role: Role | string) {
+  return role === Role.ADMIN || role === Role.MANAGER;
+}
+
+// Order, production, client and report data is commercially sensitive —
+// Employees work tasks, not the commercial book. The sidebar already hides
+// these routes from employees; these gates make that a real restriction.
+export function canViewCommercialData(role: Role | string) {
+  return role === Role.ADMIN || role === Role.MANAGER;
+}
+
+// Route-level guard for the commercial book (orders, production, clients,
+// reports, purchasing). Routes must call this after requireOrgUser so the
+// server enforces what the sidebar only hides.
+export async function requireCommercialUser(): Promise<
+  | (CurrentUser & { organizationId: string })
+  | { error: NextResponse }
+> {
+  const user = await requireOrgUser();
+  if (!user) {
+    return {
+      error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+    };
+  }
+  if (!canViewCommercialData(user.role)) {
+    return {
+      error: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+    };
+  }
+  return user;
 }

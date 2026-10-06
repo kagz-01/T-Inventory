@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireCommercialUser } from "@/lib/permissions";
 import { productionJobSchema } from "@/lib/validation";
 import { randomUUID } from "crypto";
 import { logActivity } from "@/lib/activity";
 
 export async function GET(req: NextRequest) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status") || undefined;
@@ -27,8 +28,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const body = await req.json();
   const parsed = productionJobSchema.safeParse(body);
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   if (job) {
-    logActivity({
+    await logActivity({
       organizationId: user.organizationId,
       actorId: user.id,
       eventType: "JOB_CREATED",

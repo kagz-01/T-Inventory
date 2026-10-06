@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   const { data: lead } = await supabaseAdmin.from('leads').select('*').eq('id', params.id).maybeSingle();
-  if (!lead || lead.organization_id !== user.organizationId) {
+  if (!lead || lead.organizationId !== user.organizationId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
   if (lead.status === "converted") {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireOrgUser, canViewAllAttendance } from "@/lib/permissions";
+import { resolveAttendanceTarget } from "@/lib/attendance";
 import { randomUUID } from "crypto";
 
 export async function GET(req: NextRequest) {
@@ -9,7 +10,16 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const date = searchParams.get("date") || new Date().toISOString().split("T")[0];
-  const userId = searchParams.get("userId") || undefined;
+  const requestedUserId = searchParams.get("userId") || undefined;
+
+  // Employees only ever see their own attendance. Without a userId the query
+  // would otherwise return every record in the org.
+  if (!canViewAllAttendance(user.role) && requestedUserId !== user.id) {
+    return NextResponse.json(
+      { error: "You can only view your own attendance" },
+      { status: 403 }
+    );
+  }
 
   let q = supabaseAdmin
     .from("attendance")
@@ -18,7 +28,8 @@ export async function GET(req: NextRequest) {
     .eq("date", date)
     .order("createdAt", { ascending: false });
 
-  if (userId) q = q.eq("userId", userId);
+  const effectiveUserId = requestedUserId ?? (canViewAllAttendance(user.role) ? undefined : user.id);
+  if (effectiveUserId) q = q.eq("userId", effectiveUserId);
 
   const { data: records } = await q;
   return NextResponse.json(records ?? []);
@@ -31,15 +42,14 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const { userId, date, clockIn, clockOut, status, notes } = body;
 
-  if (!userId || !date) {
-    return NextResponse.json({ error: "userId and date required" }, { status: 400 });
-  }
+  const target = await resolveAttendanceTarget(userId);
+  if (!target.ok) return target.response;
 
   const { data: existing } = await supabaseAdmin
     .from("attendance")
     .select("*")
     .eq("organizationId", user.organizationId)
-    .eq("userId", userId)
+    .eq("userId", target.userId)
     .eq("date", date)
     .maybeSingle();
 
@@ -65,7 +75,7 @@ export async function POST(req: NextRequest) {
     .insert({
       id: randomUUID(),
       organizationId: user.organizationId,
-      userId,
+      userId: target.userId,
       date,
       clockIn: clockIn || null,
       clockOut: clockOut || null,

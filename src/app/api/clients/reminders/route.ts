@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { buildReminderQueue, type RelationshipStage } from "@/lib/clientLifecycle";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireCommercialUser } from "@/lib/permissions";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export async function GET() {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const [{ data: companies }, { data: projects }, { data: followUps }] = await Promise.all([
     supabaseAdmin

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireCommercialUser } from "@/lib/permissions";
 import { supabaseAdmin } from "@/lib/supabase";
 
 const noteSchema = z.object({
@@ -12,8 +12,9 @@ export async function POST(
   req: Request,
   { params }: { params: { id: string } }
 ) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const json = await req.json();
   const parsed = noteSchema.safeParse(json);

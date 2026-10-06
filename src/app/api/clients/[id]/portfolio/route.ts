@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { buildClientPortfolioPack, buildPortfolioExport, buildPortfolioRecommendation } from "@/lib/clientLifecycle";
-import { requireOrgUser } from "@/lib/permissions";
+import { requireCommercialUser } from "@/lib/permissions";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export async function GET(
   _req: Request,
   { params }: { params: { id: string } }
 ) {
-  const user = await requireOrgUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const guard = await requireCommercialUser();
+  if ("error" in guard) return guard.error;
+  const user = guard;
 
   const { data: company } = await supabaseAdmin
     .from("client_companies")
