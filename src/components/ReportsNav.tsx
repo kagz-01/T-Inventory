@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { CompatLink as Link } from "@/lib/navigation-compat";
+import { useCompatPathname as usePathname } from "@/lib/navigation-compat";
 import { Package, ShoppingCart, DollarSign, Hammer, Users, LayoutDashboard, TrendingUp, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 

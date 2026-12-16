@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { CompatLink as Link } from "@/lib/navigation-compat";
 import { useState } from "react";
 import { CheckCircle2, Circle, ChevronDown, ChevronUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

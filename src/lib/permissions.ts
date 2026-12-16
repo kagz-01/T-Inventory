@@ -1,7 +1,6 @@
 import { Role } from "@/types/dbEnums";
-import { getServerSession } from "next-auth";
-import { NextResponse } from "next/server";
-import { authOptions } from "@/lib/auth";
+import { getSessionFromRequest } from "@/lib/auth-server";
+import { CompatResponse as NextResponse } from "@/lib/http-compat";
 
 export type CurrentUser = {
   id: string;
@@ -11,8 +10,8 @@ export type CurrentUser = {
   organizationId: string | null;
 };
 
-export async function getCurrentUser(): Promise<CurrentUser | null> {
-  const session = await getServerSession(authOptions);
+export async function getCurrentUser(request?: Request): Promise<CurrentUser | null> {
+  const session = await getSessionFromRequest(request);
   if (!session?.user) return null;
   return session.user as CurrentUser;
 }
@@ -22,10 +21,10 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 // caller isn't signed in OR hasn't been attached to an organization yet
 // (mid-bootstrap, or something went wrong with invite consumption) — callers
 // should treat that the same as "not authorized" rather than leak data.
-export async function requireOrgUser(): Promise<
+export async function requireOrgUser(request?: Request): Promise<
   (CurrentUser & { organizationId: string }) | null
 > {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser(request);
   if (!user || !user.organizationId) return null;
   return user as CurrentUser & { organizationId: string };
 }
@@ -89,7 +88,7 @@ export function canViewCommercialData(role: Role | string) {
 // server enforces what the sidebar only hides.
 export async function requireCommercialUser(): Promise<
   | (CurrentUser & { organizationId: string })
-  | { error: NextResponse }
+  | { error: Response }
 > {
   const user = await requireOrgUser();
   if (!user) {

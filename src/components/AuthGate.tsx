@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
-import { signIn, useSession } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { CompatImage as Image } from "@/lib/navigation-compat";
+import { signInWithEmail, signInWithGoogle, useSession } from "@/lib/auth-client";
+import { useCompatRouter as useRouter, useCompatSearchParams as useSearchParams } from "@/lib/navigation-compat";
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import {
   AlertCircle,
@@ -85,32 +85,20 @@ function AuthGateInner() {
     setInviteNotice(false);
 
     try {
-      const result = await signIn("credentials", {
-        email: cleanEmail,
-        password,
-        redirect: false,
-      });
+      const result = await signInWithEmail(cleanEmail, password);
 
-      if (!result?.ok) {
-        const err = result?.error || "";
-        if (err === "INVITE_ONLY" || err === "AccessDenied") {
+      if (result?.error) {
+        const err = (result.error.message || result.error.code || "").toLowerCase();
+        if (err.includes("invite") || err.includes("not found") || err.includes("forbidden")) {
           setInviteNotice(true);
-        } else if (err === "USE_GOOGLE") {
-          setErrorMessage(
-            "This account signs in with Google. Click \"Continue with Google\" above."
-          );
-        } else if (err === "ACCOUNT_DISABLED") {
-          setErrorMessage(
-            "Your account has been deactivated. Contact your organization admin."
-          );
         } else {
-          setErrorMessage("Incorrect email or password.");
+          setErrorMessage(result.error.message || "Incorrect email or password.");
         }
         setLoading("none");
         return;
       }
 
-      const sessionRes = await fetch("/api/auth/session");
+      const sessionRes = await fetch("/api/auth/me");
       const sessionData = await sessionRes.json().catch(() => null);
       const role = sessionData?.user?.role as string | undefined;
 
@@ -125,9 +113,7 @@ function AuthGateInner() {
     setLoading("google");
     setErrorMessage(null);
     setInviteNotice(false);
-    await signIn("google", {
-      callbackUrl: callbackUrl || "/",
-    });
+    await signInWithGoogle(callbackUrl || "/");
   }
 
   return (

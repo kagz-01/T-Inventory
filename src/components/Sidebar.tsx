@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useSession, signOut } from "next-auth/react";
+import { CompatImage as Image } from "@/lib/navigation-compat";
+import { CompatLink as Link } from "@/lib/navigation-compat";
+import { useCompatPathname as usePathname } from "@/lib/navigation-compat";
+import { useSession, signOutApp as signOut } from "@/lib/auth-client";
 import { useTheme } from "next-themes";
 import {
   LayoutDashboard,
