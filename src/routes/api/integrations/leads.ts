@@ -50,35 +50,31 @@ async function _POST(req: NextRequest) {
   const { brand, fullName, phone, email, service, preferredDate, location, message } =
     parsed.data;
 
-  const title = `${service ? `${service} — ` : ""}${fullName}`;
-  const descriptionParts = [
-    brand ? `Brand: ${brand}` : null,
-    phone ? `Phone: ${phone}` : null,
-    email ? `Email: ${email}` : null,
-    location ? `Location: ${location}` : null,
-    preferredDate ? `Preferred Date: ${preferredDate}` : null,
-    message ? `Notes: ${message}` : null,
-  ].filter(Boolean);
-
-  const { data: task, error } = await supabaseAdmin
-    .from("tasks")
+  const { data: lead, error } = await supabaseAdmin
+    .from("leads")
     .insert({
-      title,
-      description: descriptionParts.join("\n"),
-      status: "TODO",
-      organizationId,
+      organizationid: organizationId,
+      fullname: fullName,
+      brand: brand || null,
+      phone: phone || null,
+      email: email || null,
+      service: service || null,
+      preferreddate: preferredDate || null,
+      location: location || null,
+      message: message || null,
+      status: "new",
     })
     .select("id")
     .single();
 
-  if (error || !task) {
+  if (error || !lead) {
     return NextResponse.json(
-      { error: error?.message || "Failed to create task" },
+      { error: error?.message || "Failed to create lead" },
       { status: 500 }
     );
   }
 
-  return NextResponse.json({ taskId: task.id }, { status: 201 });
+  return NextResponse.json({ taskId: lead.id, leadId: lead.id }, { status: 201 });
 }
 
 import { createFileRoute } from "@tanstack/react-router";
