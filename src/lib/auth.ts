@@ -30,6 +30,21 @@ async function findUserByEmail(email: string) {
   return data;
 }
 
+// The org a demo session should act within.
+//
+// Demo emails are seeded as real `users` rows by scripts/seed.ts and
+// scripts/seed.sql (org id `seed-org`, or whatever org already exists when the
+// seed runs against a populated database). Resolving the org from that row keeps
+// demo sessions pointed at the data the seed actually created.
+//
+// This used to return the literal string "demo-org", which exists in no seed —
+// so every org-scoped query filtered on an org with no rows and the dashboard
+// rendered empty for all three roles.
+async function resolveDemoOrgId(email: string): Promise<string | null> {
+  const demoUser = await findUserByEmail(email);
+  return demoUser?.organizationId ?? null;
+}
+
 async function getOrgCount() {
   const { count } = await supabaseAdmin
     .from("organizations")
@@ -185,8 +200,9 @@ export const authOptions: NextAuthOptions = {
 
         const user = await findUserByEmail(email);
 
-        if (!user || !user.passwordHash) return null;
-        if (!user.active) return null;
+        if (!user) throw new Error("INVITE_ONLY");
+        if (!user.passwordHash) throw new Error("USE_GOOGLE");
+        if (!user.active) throw new Error("ACCOUNT_DISABLED");
 
         const valid = await bcrypt.compare(credentials.password, user.passwordHash);
         if (!valid) return null;
@@ -215,7 +231,7 @@ export const authOptions: NextAuthOptions = {
           if (demo) {
             token.dbUserId = email;
             token.role = demo.role;
-            token.organizationId = "demo-org";
+            token.organizationId = await resolveDemoOrgId(email);
           } else {
             const dbUser = await findUserByEmail(email);
             if (dbUser) {
