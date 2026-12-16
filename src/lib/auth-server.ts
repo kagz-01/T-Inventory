@@ -5,8 +5,13 @@ import { Pool } from "pg";
 import { supabaseAdmin } from "@/lib/supabase";
 import { Role } from "@/types/dbEnums";
 
-const connectionString =
+const rawConnectionString =
   process.env.DATABASE_URL || process.env.DIRECT_DATABASE_URL || "";
+
+// Strip sslmode query param so pg's `ssl: { rejectUnauthorized: false }` isn't overridden
+const connectionString = rawConnectionString
+  .replace(/([?&])sslmode=[^&]*&?/g, "$1")
+  .replace(/[?&]$/, "");
 
 const pool = new Pool({
   connectionString,
