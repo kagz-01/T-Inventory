@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { getDefaultRouteForRole } from "@/lib/role-routing";
 
 // Routes that require specific roles (if not listed, all authenticated users can access)
 const roleRequiredRoutes: Record<string, string[]> = {
   "/settings": ["ADMIN"],
+  "/dashboard": ["ADMIN", "MANAGER"],
+  "/orders": ["ADMIN", "MANAGER"],
+  "/production": ["ADMIN", "MANAGER"],
+  "/clients": ["ADMIN", "MANAGER"],
+  "/reports": ["ADMIN", "MANAGER"],
   "/employees": ["ADMIN", "MANAGER"],
   "/projects": ["ADMIN", "MANAGER"],
   "/leads": ["ADMIN", "MANAGER"],
@@ -20,6 +26,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/operations-overview") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/invites/token") ||
+    pathname.startsWith("/api/integrations") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
     pathname.startsWith("/logo") ||
@@ -50,7 +57,7 @@ export async function middleware(request: NextRequest) {
     for (const [route, allowedRoles] of Object.entries(roleRequiredRoutes)) {
       if (pathname === route || pathname.startsWith(route + "/")) {
         if (!allowedRoles.includes(role)) {
-          return NextResponse.redirect(new URL("/dashboard", request.url));
+          return NextResponse.redirect(new URL(getDefaultRouteForRole(role), request.url));
         }
         break;
       }
