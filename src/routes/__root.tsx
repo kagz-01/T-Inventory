@@ -5,6 +5,7 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import Providers from "@/components/Providers";
+import AppShell from "@/components/AppShell";
 import appCss from "../app/globals.css?url";
 
 function RootDocument({ children }: { children: React.ReactNode }) {
@@ -14,7 +15,9 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body className="antialiased">
-        <Providers>{children}</Providers>
+        <Providers>
+          <AppShell>{children}</AppShell>
+        </Providers>
         <Scripts />
       </body>
     </html>
