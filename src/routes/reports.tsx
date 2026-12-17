@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CompatLink as Link } from "@/lib/navigation-compat";
 import ReportsNav from "@/components/ReportsNav";
+import AdminTabs from "@/components/AdminTabs";
 import Reveal from "@/components/Reveal";
 import {
   Package,
@@ -176,11 +177,14 @@ function ReportsOverviewPage() {
   return (
     <div className="space-y-6">
       <Reveal>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight font-display">Reports</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Overview of your business metrics
-          </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight font-display">Reports</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Overview of your business metrics
+            </p>
+          </div>
+          <AdminTabs />
         </div>
       </Reveal>
 

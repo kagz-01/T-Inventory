@@ -11,14 +11,14 @@ const createUserSchema = z.object({
   password: z.string().min(6),
 });
 
-async function _GET() {
-  const user = await requireOrgUser();
+async function _GET(req: NextRequest) {
+  const user = await requireOrgUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data: employees } = await supabaseAdmin
     .from("users")
     .select("id,name,email,image,phone,role,active")
-    .eq("organizationId", user.organizationId)
+    .eq("organizationid", user.organizationId)
     .order("name", { ascending: true });
   const list = employees ?? [];
 
@@ -26,7 +26,7 @@ async function _GET() {
     const { data: tasks } = await supabaseAdmin
       .from("sourcing_tasks")
       .select("id,title,status")
-      .eq("assignedToId", e.id)
+      .eq("assignedtoid", e.id)
       .not("status", "in", "(DISTRIBUTED,UNAVAILABLE)");
     (e as any).tasksAssigned = tasks ?? [];
   }
@@ -36,7 +36,7 @@ async function _GET() {
 
 // Admin creates a user directly with email/password (no invite needed)
 async function _POST(req: NextRequest) {
-  const user = await requireOrgUser();
+  const user = await requireOrgUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!canManageTeam(user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -51,7 +51,6 @@ async function _POST(req: NextRequest) {
   const { email, name, role, password } = parsed.data;
   const emailLower = email.toLowerCase();
 
-  // Check if user already exists
   const { data: existing } = await supabaseAdmin
     .from("users")
     .select("id")
@@ -65,18 +64,16 @@ async function _POST(req: NextRequest) {
     );
   }
 
-  // Hash the password
   const passwordHash = await bcrypt.hash(password, 12);
 
-  // Create the user
   const { data: newUser, error } = await supabaseAdmin
     .from("users")
     .insert({
       email: emailLower,
       name: name || emailLower.split("@")[0],
-      passwordHash,
+      passwordhash: passwordHash,
       role,
-      organizationId: user.organizationId,
+      organizationid: user.organizationId,
       active: true,
     })
     .select("id,name,email,role,active")

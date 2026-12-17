@@ -65,26 +65,37 @@ function buildWhatsAppMessage(opts: {
 }
 
 // Lists pending/expired/revoked invites for the caller's org
-async function _GET() {
-  const user = await requireOrgUser();
+async function _GET(req: NextRequest) {
+  const user = await requireOrgUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!(user.role === "ADMIN" || user.role === "MANAGER")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { data: invites } = await supabaseAdmin.from('invites').select('*').eq('organizationId', user.organizationId).neq('status', 'ACCEPTED').order('createdAt', { ascending: false });
+  const { data: invites } = await supabaseAdmin
+    .from("invites")
+    .select("*")
+    .eq("organizationid", user.organizationId)
+    .neq("status", "ACCEPTED")
+    .order("createdat", { ascending: false });
   const list = invites ?? [];
   for (const inv of list) {
-    if (inv.invitedById) {
-      const { data: inviter } = await supabaseAdmin.from('users').select('id,name,email').eq('id', inv.invitedById).maybeSingle();
+    if (inv.invitedbyid) {
+      const { data: inviter } = await supabaseAdmin
+        .from("users")
+        .select("id,name,email")
+        .eq("id", inv.invitedbyid)
+        .maybeSingle();
       (inv as any).invitedBy = inviter ?? null;
     }
+    (inv as any).expiresAt = inv.expiresat;
+    (inv as any).createdAt = inv.createdat;
   }
   return NextResponse.json(list);
 }
 
 async function _POST(req: NextRequest) {
-  const user = await requireOrgUser();
+  const user = await requireOrgUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!(user.role === "ADMIN" || user.role === "MANAGER")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -105,11 +116,11 @@ async function _POST(req: NextRequest) {
     );
   }
 
-  const { data: existingMember } = await supabaseAdmin.from('users').select('*').eq('email', email).eq('organizationId', user.organizationId).maybeSingle();
+  const { data: existingMember } = await supabaseAdmin.from('users').select('*').eq('email', email).eq('organizationid', user.organizationId).maybeSingle();
   if (existingMember) {
     return NextResponse.json({ error: "That email is already a member of your team." }, { status: 409 });
   }
-  const { data: existingPending } = await supabaseAdmin.from('invites').select('*').eq('email', email).eq('organizationId', user.organizationId).eq('status', 'PENDING').maybeSingle();
+  const { data: existingPending } = await supabaseAdmin.from('invites').select('*').eq('email', email).eq('organizationid', user.organizationId).eq('status', 'PENDING').maybeSingle();
   if (existingPending) {
     return NextResponse.json(
       { error: "There's already a pending invite for that email. Resend it instead." },
@@ -126,9 +137,9 @@ async function _POST(req: NextRequest) {
     email,
     role: parsed.data.role,
     token,
-    organizationId: user.organizationId,
-    invitedById: user.id,
-    expiresAt: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+    organizationid: user.organizationId,
+    invitedbyid: user.id,
+    expiresat: new Date(Date.now() + INVITE_EXPIRY_DAYS * 24 * 60 * 60 * 1000).toISOString(),
   }).select().maybeSingle();
 
   if (inviteError || !invite) {
@@ -145,7 +156,7 @@ async function _POST(req: NextRequest) {
   });
 
   // Build invite URL
-  const origin = process.env.NEXTAUTH_URL || "https://app.touchlineltd.co.ke";
+  const origin = process.env.BETTER_AUTH_URL || process.env.NEXTAUTH_URL || "https://app.touchlineltd.co.ke";
   const inviteUrl = `${origin}/invite/${invite.token}`;
 
   // Get org name

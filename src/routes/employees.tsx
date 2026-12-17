@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Users, ListTodo } from "lucide-react";
+import AdminTabs from "@/components/AdminTabs";
 
 function EmployeesPage() {
   const { data: session } = useSession();
@@ -42,11 +43,14 @@ function EmployeesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Team</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          {employees.length} members · Workload view
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Team</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            {employees.length} members · Workload view
+          </p>
+        </div>
+        <AdminTabs />
       </div>
 
       {loading ? (

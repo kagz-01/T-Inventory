@@ -23,6 +23,7 @@ import {
   MessageCircle,
   Lock,
 } from "lucide-react";
+import AdminTabs from "@/components/AdminTabs";
 
 type Member = {
   id: string;
@@ -311,9 +312,12 @@ function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Manage your organization and team</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">Manage your organization and team</p>
+        </div>
+        <AdminTabs />
       </div>
 
       {/* Company Profile */}

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Building2, MapPin, Plus, Search, Phone, Mail, Globe, BriefcaseBusiness } from "lucide-react";
+import AdminTabs from "@/components/AdminTabs";
 
 type ClientCompany = {
   id: string;
@@ -85,14 +86,15 @@ function ClientsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Reference Library</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             Track clients, repeat work, and sample-project history for future follow-ups.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminTabs />
           <Link href="/reports/clients">
             <Button variant="outline" size="sm">Client analytics</Button>
           </Link>
