@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Package, AlertTriangle, Edit2, Trash2, Search } from "lucide-react";
 import StockMovements from "@/components/StockMovements";
+import InventoryTabs from "@/components/InventoryTabs";
 
 type Material = {
   id: string;
@@ -122,17 +123,20 @@ function MaterialsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Materials</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {materials.length} items in catalogue
           </p>
         </div>
-        <Button onClick={() => setShowNew(true)} size="sm">
-          <Plus className="h-4 w-4" />
-          New Material
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <InventoryTabs />
+          <Button onClick={() => setShowNew(true)} size="sm">
+            <Plus className="h-4 w-4" />
+            New Material
+          </Button>
+        </div>
       </div>
 
       {/* Search */}

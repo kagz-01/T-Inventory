@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Truck, MapPin, Phone, Mail, Edit2, Trash2, Search } from "lucide-react";
+import InventoryTabs from "@/components/InventoryTabs";
 
 const TYPE_LABELS: Record<string, string> = {
   SOURCING: "Sourcing",
@@ -124,17 +125,20 @@ function VendorsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Suppliers</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {vendors.length} suppliers and branding partners
           </p>
         </div>
-        <Button onClick={() => setShowNew(true)} size="sm">
-          <Plus className="h-4 w-4" />
-          New Supplier
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <InventoryTabs />
+          <Button onClick={() => setShowNew(true)} size="sm">
+            <Plus className="h-4 w-4" />
+            New Supplier
+          </Button>
+        </div>
       </div>
 
       {/* Search */}
