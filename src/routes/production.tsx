@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Search, Calendar, Clock, User, Package } from "lucide-react";
+import WorkTabs from "@/components/WorkTabs";
 
 type ProductionJob = {
   id: string;
@@ -137,7 +138,7 @@ function ProductionPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Production</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
@@ -147,10 +148,13 @@ function ProductionPage() {
               : ""}
           </p>
         </div>
-        <Button onClick={openNew} size="sm">
-          <Plus className="h-4 w-4" />
-          New Job
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <WorkTabs />
+          <Button onClick={openNew} size="sm">
+            <Plus className="h-4 w-4" />
+            New Job
+          </Button>
+        </div>
       </div>
 
       <div className="relative">

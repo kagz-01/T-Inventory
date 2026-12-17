@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Plus, ListTodo, Search, Filter } from "lucide-react";
+import WorkTabs from "@/components/WorkTabs";
 
 const COLUMNS = [
   "PENDING",
@@ -62,17 +63,20 @@ function TasksPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             Sourcing pipeline — drag through stages
           </p>
         </div>
-        <Button onClick={() => setShowNew(true)} size="sm">
-          <Plus className="h-4 w-4" />
-          New Task
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <WorkTabs />
+          <Button onClick={() => setShowNew(true)} size="sm">
+            <Plus className="h-4 w-4" />
+            New Task
+          </Button>
+        </div>
       </div>
 
       {/* Search & Filters */}
