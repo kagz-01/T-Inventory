@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Search, Calendar, DollarSign, Package } from "lucide-react";
+import PipelineTabs from "@/components/PipelineTabs";
 
 type Order = {
   id: string;
@@ -168,17 +169,20 @@ function OrdersPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Orders</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {orders.length} total orders
           </p>
         </div>
-        <Button onClick={() => setShowNew(true)} size="sm">
-          <Plus className="h-4 w-4" />
-          New Order
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <PipelineTabs />
+          <Button onClick={() => setShowNew(true)} size="sm">
+            <Plus className="h-4 w-4" />
+            New Order
+          </Button>
+        </div>
       </div>
 
       {/* Search */}

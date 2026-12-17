@@ -17,6 +17,7 @@ import {
   X,
   ExternalLink,
 } from "lucide-react";
+import PipelineTabs from "@/components/PipelineTabs";
 
 const STATUS_VARIANTS: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
   new: "default",
@@ -67,11 +68,14 @@ function LeadsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Leads</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          Quote and site-visit requests from the Touchline websites
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Incoming Leads</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Enquiries from T-Branding&amp;Signage and TouchDesk ready to convert
+          </p>
+        </div>
+        <PipelineTabs />
       </div>
 
       {/* Filter pills */}
